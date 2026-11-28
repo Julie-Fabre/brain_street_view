@@ -9,6 +9,11 @@ if nargin < 6 || isempty(groupingMethod) || nargin < 7 || isempty(allenAtlasPath
     % 
 end
 
+% Only return per-experiment volumes when asked (they are large)
+if nargin < 8 || isempty(loadAll)
+    loadAll = false;
+end
+
 % Handle optional input regions and region groups
 if nargin < 9 || isempty(inputRegions)
     inputRegions = [];
@@ -343,7 +348,8 @@ primaryStructure_abbreviation = cell(nExpIDs, 1);
         experiment_projection = reshape(experiment_projection, projectionGridSize);
         
         % normalize projection values
-        if strcmp(normalizationMethod, 'injectionVolume')
+        % 'injectionIntensity' is kept as an alias of 'injectionVolume'
+        if ismember(normalizationMethod, {'injectionVolume', 'injectionIntensity'})
             
             % Find indices for the current experiment and structure 997 (root)
             expIndices = combinedInjectionInfo.experimentID == currExpID;

@@ -1,77 +1,44 @@
-"""Brain Street View example script - Python port of +bsv/example.m"""
+"""Brain Street View example script (Python counterpart of +bsv/example.m)."""
 import bsv
 
-# Local paths
-save_location = '/home/julie/Dropbox/Data/AllenQueries'
-allen_atlas_path = '/home/julie/Dropbox/Atlas/allenCCF'
-file_name = ''  # leave empty to recompute each time
+# Local folders - update these to match your setup (or set the BSV_ATLAS_PATH /
+# BSV_CACHE_PATH environment variables and delete this call)
+bsv.set_paths(atlas='/path/to/allenCCF',   # atlas files are downloaded here on first use
+              cache='/path/to/AllenQueries')  # downloaded experiments are cached here
 
-# Experiment parameters
-input_regions = ['VISp', 'VISl', 'VISal', 'VISam', 'VISpl', 'VISpm', 'VISli', 'VISpor']
-mouse_line = ''
-primary_injection = True
+# Regions, using Allen Atlas acronyms (https://connectivity.brain-map.org/)
+source_regions = ['VISp', 'VISl', 'VISal', 'VISam', 'VISpl', 'VISpm', 'VISli', 'VISpor']
+target_region = 'CP'
 
-# Loading parameters
-subtract_other_hemisphere = False
-normalization_method = 'injectionIntensity'
+# 1. Find experiments and load their projection data
+proj = bsv.load(source=source_regions,
+                mouse_line='',                    # '' = all lines, '0' = wild-type only
+                primary_injection=True,           # only primary injection sites
+                normalization='injectionVolume',  # or 'none'
+                subtract_other_hemisphere=False)
+print(proj)
 
-# Plotting parameters
-number_of_slices = 10
-number_of_pixels = 15
-output_regions = ['CP']
-color = [[0.543, 0, 0], [0, 0.746, 1], [0.180, 0.543, 0.340], [1, 0.547, 0]]
-plane = 'coronal'
-smoothing = 2
-color_limits = 'global'
-region_only = True
+# 2. Plot projections to the target region (2D)
+proj.plot(target_region, slices=10, pixels=15, plane='coronal', smoothing=2)
 
-# 1. Find experiments
-experiment_ids = bsv.find_connectivity_experiments(input_regions, mouse_line, primary_injection)
+# 3. Plot the signal inside the injected regions, one row per region
+proj.plot_injections()
 
-# 2. Fetch/load experiment data
-experiment_imgs, injection_summary, _, _ = bsv.fetch_connectivity_data(
-    experiment_ids, save_location, file_name,
-    normalization_method, subtract_other_hemisphere,
-    allen_atlas_path=allen_atlas_path)
+# 4. 3D plot of the injection sites and the target region
+proj.plot_3d(target_region, animate=False)
 
-# 3. Plot projection data (2D)
-bsv.plot_connectivity(experiment_imgs, allen_atlas_path, output_regions[0],
-                       number_of_slices, number_of_pixels, plane,
-                       region_only, smoothing, color_limits, color,
-                       normalization_method)
+# 5. One row per group of source regions
+grouped = bsv.load(source=source_regions, groups=[1, 2, 2, 3, 3, 3, 3, 3])
+grouped.plot(target_region)
 
-# 4. Plot injections - region by region
-for region in input_regions:
-    bsv.plot_connectivity(experiment_imgs, allen_atlas_path, region,
-                           number_of_slices, number_of_pixels, plane,
-                           region_only, smoothing, color_limits, color,
-                           normalization_method)
+# 6. Threshold: keep the top 10% of pixels
+proj.threshold(target_region, 90, method='percentile')
 
-# 5. 3D plot
-bsv.plot_connectivity_3d(injection_summary, allen_atlas_path, output_regions[0],
-                          color, plot_patch=True)
-
-# 6. Connectivity matrix heatmap
-# Fetch data for each source region separately
-source_regions = ['VISp', 'VISl', 'VISam', 'VISpm']
-target_regions = ['CP', 'ACB', 'SNr']
-
-projection_data = {}
-for src in source_regions:
-    src_ids = bsv.find_connectivity_experiments([src], mouse_line, primary_injection)
-    src_data = bsv.fetch_connectivity_data(
-        src_ids, save_location, '',
-        normalization_method, subtract_other_hemisphere,
-        allen_atlas_path=allen_atlas_path)
-    projection_data[src] = src_data
-
-# Create the connectivity matrix heatmap
+# 7. Connectivity matrix heatmap: one row per source, one column per target
 matrix, fig = bsv.plot_connectivity_matrix(
-    projection_data=projection_data,
-    allen_atlas_path=allen_atlas_path,
-    target_regions=target_regions,
+    {src: bsv.load(source=src) for src in ['VISp', 'VISl', 'VISam', 'VISpm']},
+    target_regions=['CP', 'ACB', 'SNr'],
     metric='mean',
     cmap='viridis',
     annotate=True,
-    title='Visual Areas → Subcortical Targets'
-)
+    title='Visual Areas → Subcortical Targets')

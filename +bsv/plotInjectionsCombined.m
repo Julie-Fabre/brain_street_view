@@ -12,6 +12,15 @@ if nargin < 14 || isempty(atlasResolution)
     atlasResolution = 10; % Default to 10um resolution
 end
 
+% Accept both spellings of the sagittal plane ('sagittal' is the documented one)
+plane = lower(char(plane));
+if strcmp(plane, 'sagittal')
+    plane = 'sagital'; % spelling used internally
+end
+if ~ismember(plane, {'coronal', 'sagital'})
+    error('bsv:invalidPlane', 'plane must be ''coronal'' or ''sagittal'', got ''%s''.', plane);
+end
+
 %% Construct atlas filenames based on type and resolution
 switch lower(atlasType)
     case 'allen'

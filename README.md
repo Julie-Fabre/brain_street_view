@@ -67,8 +67,47 @@ MATLAB dependencies:
 - [npy-matlab](https://github.com/kwikteam/npy-matlab), to read in .npy files
 - [brewermap](https://github.com/DrosteEffect/BrewerMap), to generate colormaps
 - [prettify-matlab](https://github.com/Julie-Fabre/prettify_matlab), to make plots pretty.
+- [YAHT](https://github.com/Julie-Fabre/YAHT), for the brain surface in the 3D plot (`plotConnectivity3D` / `plot3D`).
 
 ### 📖 Usage
+
+#### Short version
+
+Set your folders once, load the data once, then plot from the result. It
+remembers the atlas, the normalization and the region grouping for you.
+
+**Python**
+```python
+import bsv
+
+bsv.set_paths(atlas='/path/to/allenCCF', cache='/path/to/cache')  # or env vars BSV_ATLAS_PATH / BSV_CACHE_PATH
+
+proj = bsv.load(source=['VISp', 'VISl'])       # find experiments + fetch data
+proj.plot('CP')                                # 2D slices through the striatum
+proj.plot('CP', plane='sagittal', slices=6)
+proj.plot_3d('CP')                             # injection sites + target region in 3D
+proj.threshold('CP', 90)                       # keep the top 10% of pixels
+
+# one row per source region (or groups=[1, 1, 2] to pool regions)
+bsv.load(source=['VISp', 'VISl', 'VISam'], separate=True).plot('CP')
+```
+
+**MATLAB**
+```matlab
+bsv.setPaths('Atlas', '/path/to/allenCCF', 'Cache', '/path/to/cache'); % remembered across sessions
+
+proj = bsv.load({'VISp', 'VISl'});             % find experiments + fetch data
+bsv.plot(proj, 'CP')                           % 2D slices through the striatum
+bsv.plot(proj, 'CP', 'Plane', 'sagittal', 'Slices', 6)
+bsv.plot3D(proj, 'CP')                         % injection sites + target region in 3D
+bsv.threshold(proj, 'CP', 90)                  % keep the top 10% of pixels
+
+% one row per source region (or 'Groups', [1 1 2] to pool regions)
+bsv.plot(bsv.load({'VISp', 'VISl', 'VISam'}, 'Separate', true), 'CP')
+```
+
+The step-by-step functions below give access to every option and are what the
+short version calls underneath.
 
 #### Python
 ```python

@@ -115,3 +115,15 @@ def test_load_projection_info():
     assert 'id' in info.columns
     assert 'structure_abbrev' in info.columns  # hyphen->underscore from CSV
     assert 'injection_coordinates' in info.columns
+
+
+def test_normalize_plane():
+    """Plane names are validated instead of silently falling back to sagittal."""
+    import pytest
+    from bsv.atlas_utils import normalize_plane
+
+    assert normalize_plane('coronal') == 'coronal'
+    assert normalize_plane('Sagittal') == 'sagittal'
+    assert normalize_plane('sagital') == 'sagittal'  # legacy spelling
+    with pytest.raises(ValueError):
+        normalize_plane('horizontal')

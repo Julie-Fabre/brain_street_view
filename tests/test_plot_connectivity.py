@@ -33,7 +33,7 @@ def test_plot_connectivity_sagittal(atlas_path, save_location, test_experiment_i
         'none', False, allen_atlas_path=atlas_path)
 
     proj_array, proj_coords = bsv.plot_connectivity(
-        combined, atlas_path, 'CP', 3, 8, 'sagital',
+        combined, atlas_path, 'CP', 3, 8, 'sagittal',
         True, 2, 'global', None, 'none')
 
     assert proj_array.ndim >= 2
@@ -61,3 +61,24 @@ def test_threshold_connectivity(atlas_path, save_location, test_experiment_ids):
     assert all(v in [0.0, 1.0] for v in unique_vals)
     print(f'Threshold array shape: {proj_array.shape}')
     print(f'Unique values: {unique_vals}')
+
+
+def test_plot_connectivity_defaults(atlas_path, save_location, test_experiment_ids):
+    """Only data, atlas and target region are required; the rest has defaults."""
+    combined, _, _, _ = bsv.fetch_connectivity_data(
+        test_experiment_ids, save_location, allen_atlas_path=atlas_path)
+
+    proj_array, proj_coords = bsv.plot_connectivity(combined, atlas_path, 'CP')
+
+    assert proj_array.shape[-1] == 10  # default number_of_chunks
+    assert len(proj_coords) == 10
+
+
+def test_plot_connectivity_legacy_plane_spelling(atlas_path, save_location, test_experiment_ids):
+    """The historical 'sagital' spelling gives the same result as 'sagittal'."""
+    combined, _, _, _ = bsv.fetch_connectivity_data(
+        test_experiment_ids, save_location, '', 'none', False, allen_atlas_path=atlas_path)
+
+    new, _ = bsv.plot_connectivity(combined, atlas_path, 'CP', 3, 8, 'sagittal')
+    old, _ = bsv.plot_connectivity(combined, atlas_path, 'CP', 3, 8, 'sagital')
+    np.testing.assert_array_equal(new, old)

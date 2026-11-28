@@ -138,6 +138,20 @@ def get_structure_color(st, structure_idx):
     return np.array([r, g, b])
 
 
+def normalize_plane(plane):
+    """Validate a plane name and return ``'coronal'`` or ``'sagittal'``.
+
+    The historical misspelling ``'sagital'`` is accepted. Anything else raises
+    instead of silently being treated as sagittal.
+    """
+    name = str(plane).lower()
+    if name == 'sagital':
+        name = 'sagittal'
+    if name not in ('coronal', 'sagittal'):
+        raise ValueError(f"plane must be 'coronal' or 'sagittal', got {plane!r}")
+    return name
+
+
 def load_projection_info():
     """Load allenAtlasProjection_info.csv from docs/ relative to this package.
     Normalizes column names from hyphens to underscores (MATLAB VariableNamingRule='modify')."""

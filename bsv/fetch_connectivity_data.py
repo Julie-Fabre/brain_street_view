@@ -8,8 +8,12 @@ from .fetch_connectivity_images import fetch_connectivity_images, PROJECTION_GRI
 from .atlas_utils import load_projection_info
 
 
-def fetch_connectivity_data(experiment_ids, save_location, file_name,
-                            normalization_method, subtract_other_hemisphere,
+NORMALIZATION_METHODS = ('none', 'injectionIntensity', 'injectionVolume')
+
+
+def fetch_connectivity_data(experiment_ids, save_location, file_name='',
+                            normalization_method='injectionVolume',
+                            subtract_other_hemisphere=False,
                             grouping_method='', allen_atlas_path='',
                             load_all=False, input_regions=None, region_groups=None,
                             export_metadata=True, reload=False,
@@ -26,7 +30,8 @@ def fetch_connectivity_data(experiment_ids, save_location, file_name,
     file_name : str
         Base name for the cached metadata CSV. ``''`` to skip caching.
     normalization_method : str
-        ``'none'`` or ``'injectionIntensity'`` (divide by injection volume).
+        ``'none'`` or ``'injectionVolume'`` (divide by injection volume, the
+        default). ``'injectionIntensity'`` is accepted as an alias.
     subtract_other_hemisphere : bool
         Subtract the contralateral hemisphere signal.
     grouping_method : str, optional
@@ -65,6 +70,11 @@ def fetch_connectivity_data(experiment_ids, save_location, file_name,
     experiment_region_info : dict
         Per-experiment region metadata.
     """
+    if not normalization_method:
+        normalization_method = 'none'
+    if normalization_method not in NORMALIZATION_METHODS:
+        raise ValueError(f'normalization_method must be one of {NORMALIZATION_METHODS}, '
+                         f'got {normalization_method!r}')
     if not grouping_method:
         grouping_method = 'NaN'
     if input_regions is None:
@@ -95,6 +105,11 @@ def fetch_connectivity_data(experiment_ids, save_location, file_name,
 
         # Fetch summary if needed
         summary_path = os.path.join(save_dir, 'injectionSummary_all.json')
+        if reload:
+            # Drop this experiment's cached files so both are downloaded afresh.
+            for cached in (summary_path, os.path.join(save_dir, 'density.raw')):
+                if os.path.exists(cached):
+                    os.remove(cached)
         if not os.path.exists(summary_path):
             status = fetch_connectivity_summary(exp_id, save_dir)
             if not status:
@@ -207,6 +222,7 @@ def fetch_connectivity_data(experiment_ids, save_location, file_name,
     individual_projections = np.zeros((*PROJECTION_GRID_SIZE, n_exp)) if load_all else None
 
     # Load raw images and accumulate
+    n_loaded = np.zeros(n_groups, dtype=int)  # experiments actually averaged, per group
     print('Getting raw images...')
     for i, exp_id in enumerate(experiment_ids):
         curr_group = group_id[i]
@@ -258,12 +274,17 @@ def fetch_connectivity_data(experiment_ids, save_location, file_name,
         if load_all:
             individual_projections[:, :, :, i] = experiment_projection
         combined_projection[:, :, :, curr_group - 1] += experiment_projection
+        n_loaded[curr_group - 1] += 1
 
     # Average by group count
+    # (only experiments whose data could be loaded, so a failed download does
+    # not drag the group mean towards zero)
     for g in range(n_groups):
-        count = np.sum(group_id == g + 1)
-        if count > 0:
-            combined_projection[:, :, :, g] /= count
+        if n_loaded[g] > 0:
+            combined_projection[:, :, :, g] /= n_loaded[g]
+    n_failed = int((group_id > 0).sum() - n_loaded.sum())
+    if n_failed:
+        print(f'Warning: {n_failed} experiment(s) could not be loaded and were left out of the average.')
 
     # Build experiment region info
     experiment_region_info = {
@@ -283,11 +304,10 @@ def fetch_connectivity_data(experiment_ids, save_location, file_name,
         meta = pd.DataFrame()
         meta['ExperimentID'] = experiment_ids
 
-        exp_info_ordered = projection_info[projection_info['id'].isin(experiment_ids)]
-        idx_map = {eid: i for i, eid in enumerate(experiment_ids)}
-        exp_info_ordered = exp_info_ordered.copy()
-        exp_info_ordered['_sort'] = exp_info_ordered['id'].map(idx_map)
-        exp_info_ordered = exp_info_ordered.sort_values('_sort').drop(columns='_sort')
+        # One row per requested experiment, in the requested order. Experiments
+        # missing from the bundled CSV get empty values instead of failing.
+        exp_info_ordered = (projection_info.drop_duplicates('id').set_index('id')
+                            .reindex(experiment_ids))
 
         meta['MouseLine'] = exp_info_ordered['transgenic_line'].fillna('Wild-type').replace(
             {'': 'Wild-type', '""': 'Wild-type'}).values

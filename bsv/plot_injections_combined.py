@@ -3,13 +3,13 @@ import matplotlib.pyplot as plt
 from scipy.spatial import ConvexHull
 from matplotlib.path import Path
 
-from .atlas_utils import load_atlas, find_structure_indices, get_structure_color
+from .atlas_utils import load_atlas, find_structure_indices, get_structure_color, normalize_plane
 
 
 def plot_injections_combined(experiment_imgs, allen_atlas_path, input_regions,
-                              number_of_slices, number_of_pixels, plane,
-                              region_only, smoothing, color_limits, color,
-                              normalization_method, experiment_region_info=None,
+                              number_of_slices=10, number_of_pixels=15, plane='coronal',
+                              region_only=True, smoothing=2, color_limits='global', color=None,
+                              normalization_method='unknown', experiment_region_info=None,
                               atlas_type='allen', atlas_resolution=10):
     """Plot injection sites for multiple regions in a combined grid.
 
@@ -46,7 +46,13 @@ def plot_injections_combined(experiment_imgs, allen_atlas_path, input_regions,
     atlas_resolution : int, optional
         Atlas resolution in micrometres (10 or 20).
     """
+    plane = normalize_plane(plane)
+    if plane != 'coronal':
+        raise NotImplementedError(
+            "plot_injections_combined only supports plane='coronal'; "
+            "use plot_multi_region_injections for sagittal views.")
     av, st = load_atlas(allen_atlas_path, atlas_type, atlas_resolution)
+    atlas_to_grid = 100 / atlas_resolution  # atlas voxels per 100 um projection voxel
     n_regions = len(input_regions)
 
     fig, axes = plt.subplots(n_regions, number_of_slices,
@@ -111,10 +117,10 @@ def plot_injections_combined(experiment_imgs, allen_atlas_path, input_regions,
 
             this_diff = np.mean(np.diff(chunks))
             if plane == 'coronal':
-                ap_s = max(0, int(round((chunks[i_chunk] - this_diff) / 10)))
-                ap_e = min(collapsed.shape[0] - 1, int(round((chunks[i_chunk] + this_diff) / 10)))
-                y_idx = np.clip((y_edges / 10).astype(int), 0, collapsed.shape[1] - 1)
-                x_idx = np.clip((x_edges / 10).astype(int), 0, collapsed.shape[2] - 1)
+                ap_s = max(0, int(round((chunks[i_chunk] - this_diff) / atlas_to_grid)))
+                ap_e = min(collapsed.shape[0] - 1, int(round((chunks[i_chunk] + this_diff) / atlas_to_grid)))
+                y_idx = np.clip((y_edges / atlas_to_grid).astype(int), 0, collapsed.shape[1] - 1)
+                x_idx = np.clip((x_edges / atlas_to_grid).astype(int), 0, collapsed.shape[2] - 1)
                 data_slice = collapsed[ap_s:ap_e + 1][:, y_idx][:, :, x_idx]
                 mean_data = np.nanmean(data_slice, axis=0)
                 projtemp = mean_data.T
@@ -161,7 +167,7 @@ def plot_injections_combined(experiment_imgs, allen_atlas_path, input_regions,
                     spine.set_visible(False)
 
             if i_reg == 0:
-                slice_ara = int(round(np.mean(chunks[i_chunk:i_chunk + 2]) / 10))
+                slice_ara = int(round(np.mean(chunks[i_chunk:i_chunk + 2]) / atlas_to_grid))
                 ax.set_title(f'ARA {slice_ara}', fontsize=9)
 
     plt.tight_layout()

@@ -5,12 +5,13 @@ import matplotlib.pyplot as plt
 from scipy.ndimage import zoom
 
 from .atlas_utils import load_atlas, find_structure_indices
+from .config import resolve_atlas_path
 
 
 def plot_connectivity_matrix(
     projection_data,
-    allen_atlas_path,
-    target_regions,
+    allen_atlas_path=None,
+    target_regions=None,
     metric='mean',
     atlas_type='allen',
     atlas_resolution=10,
@@ -33,7 +34,8 @@ def plot_connectivity_matrix(
         ``fetch_connectivity_data``: ``(combined_projection, combined_info,
         individual_projections, experiment_info)``. Only the first element
         (the projection array) is used.
-    allen_atlas_path : str
+    allen_atlas_path : str, optional
+        Defaults to the atlas set with :func:`set_paths`.
         Path to the directory containing atlas annotation volume and
         structure tree files.
     target_regions : list of str
@@ -75,12 +77,8 @@ def plot_connectivity_matrix(
     >>> source_regions = ['VISam', 'VISp']
     >>> projection_data = {}
     >>> for src in source_regions:
-    ...     exp_ids = find_connectivity_experiments(injection_structure=src)
-    ...     data = fetch_connectivity_data(
-    ...         experiment_ids=exp_ids,
-    ...         save_location='./cache',
-    ...         file_name=f'{src}_proj'
-    ...     )
+    ...     exp_ids = find_connectivity_experiments([src])
+    ...     data = fetch_connectivity_data(exp_ids, './cache', file_name=f'{src}_proj')
     ...     projection_data[src] = data
     >>> target_regions = ['CP', 'ACB']
     >>> matrix, fig = plot_connectivity_matrix(
@@ -94,6 +92,12 @@ def plot_connectivity_matrix(
         raise ValueError(f"metric must be 'mean', 'max', or 'volume', got '{metric}'")
 
     # Load atlas
+    if not target_regions:
+        raise ValueError('target_regions is required, e.g. target_regions=[\'CP\', \'ACB\']')
+    if isinstance(target_regions, str):
+        target_regions = [target_regions]
+    # Falls back to the atlas set with bsv.set_paths when not given
+    allen_atlas_path = resolve_atlas_path(allen_atlas_path)
     av, st = load_atlas(allen_atlas_path, atlas_type=atlas_type, atlas_resolution=atlas_resolution)
 
     # Projection grid is 100 um resolution: shape (132, 80, 114)
@@ -132,7 +136,9 @@ def plot_connectivity_matrix(
     for i, src in enumerate(source_regions):
         data = projection_data[src]
         # Handle both tuple returns and direct array
-        if isinstance(data, tuple):
+        if hasattr(data, 'data') and not isinstance(data, np.ndarray):
+            proj = data.data  # bsv.Projections from bsv.load
+        elif isinstance(data, tuple):
             proj = data[0]  # combined_projection
         else:
             proj = data

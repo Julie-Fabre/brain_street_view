@@ -19,6 +19,15 @@ function [projectionMatrix_array, projectionMatrixCoordinates_ARA] = thresholdCo
 %   'zscore' - Z-score normalization (mean=0, std=1)
 %   'robust' - Robust scaling using median and IQR
 
+% Accept both spellings of the sagittal plane ('sagittal' is the documented one)
+plane = lower(char(plane));
+if strcmp(plane, 'sagittal')
+    plane = 'sagital'; % spelling used internally
+end
+if ~ismember(plane, {'coronal', 'sagital'})
+    error('bsv:invalidPlane', 'plane must be ''coronal'' or ''sagittal'', got ''%s''.', plane);
+end
+
 % Set defaults for new parameters
 if nargin < 12 || isempty(thresholdMethod)
     thresholdMethod = 'absolute';
@@ -65,12 +74,17 @@ st = loadStructureTree([allenAtlasPath, filesep, structureFile]); % a table of w
 atlas_slice_spacing = atlasResolution; % Use the provided resolution
 
 %% current region info
+% accept the region as 'CP' (like plotConnectivity) or as {'CP'}
+if iscell(inputRegion)
+    inputRegion = inputRegion{1};
+end
+inputRegion = char(inputRegion);
 curr_plot_structure_idx = find(contains(st.acronym, inputRegion));
 % check
 keepStruct = false(size(curr_plot_structure_idx, 1), 1);
 for iCurrStruct = 1:size(curr_plot_structure_idx, 1)
     curr_struct = st.acronym{curr_plot_structure_idx(iCurrStruct)};
-    keepStruct(iCurrStruct) = strcmp(curr_struct(1:size(inputRegion{:}, 2)), inputRegion);
+    keepStruct(iCurrStruct) = strcmp(curr_struct(1:size(inputRegion, 2)), inputRegion);
 end
 curr_plot_structure_idx = curr_plot_structure_idx(keepStruct);
 

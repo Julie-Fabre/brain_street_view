@@ -4,13 +4,13 @@ from scipy.spatial import ConvexHull
 from scipy.ndimage import label, gaussian_filter
 from matplotlib.path import Path
 
-from .atlas_utils import load_atlas, find_structure_indices, get_structure_color
+from .atlas_utils import load_atlas, find_structure_indices, get_structure_color, normalize_plane
 
 
 def threshold_connectivity(experiment_data, allen_atlas_path, input_region,
-                           number_of_chunks, number_of_pixels, plane,
-                           region_only, smoothing, color_limits, color,
-                           threshold, threshold_method='absolute',
+                           number_of_chunks=10, number_of_pixels=15, plane='coronal',
+                           region_only=True, smoothing=2, color_limits='global', color=None,
+                           threshold=None, threshold_method='absolute',
                            normalization_method='none', data_fetch_normalization='unknown',
                            atlas_type='allen', atlas_resolution=10):
     """Threshold projection density and visualize significant signals.
@@ -60,6 +60,9 @@ def threshold_connectivity(experiment_data, allen_atlas_path, input_region,
     proj_coords : list
         Coordinate information for each slice.
     """
+    if threshold is None:
+        raise TypeError("threshold_connectivity() missing required argument: 'threshold'")
+    plane = normalize_plane(plane)
     av, st = load_atlas(allen_atlas_path, atlas_type, atlas_resolution)
     atlas_slice_spacing = atlas_resolution
 

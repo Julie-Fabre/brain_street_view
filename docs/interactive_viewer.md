@@ -4,7 +4,7 @@ Scroll through the brain and see, at every coronal level, the projections that
 *multiple* source regions send into a target region — each source drawn in its own
 colour — together with the injection sites that produced them.
 
-`plot_upstream_projectome` opens a Jupyter widget with an anterior-posterior (AP)
+`proj.plot_interactive` opens a Jupyter widget with an anterior-posterior (AP)
 slider. At each slice it overlays, on the Allen CCF structure boundaries:
 
 - a per-source-region coloured heatmap of projection density inside the target region
@@ -23,28 +23,21 @@ drives this; injection-site dots appear at their own (more posterior) AP levels.
 ```python
 import bsv
 
-# Find experiments injected in the chosen source regions
-source_regions = ['VISam', 'SSp-m']
-experiment_ids = bsv.find_connectivity_experiments(source_regions)
+# Load experiments injected in the chosen source regions
+proj = bsv.load(source=['VISam', 'SSp-m'])   # one colour per region
 
 # Launch the interactive AP-slider viewer (in a Jupyter notebook)
-bsv.plot_upstream_projectome(
-    experiment_ids=experiment_ids,
-    source_regions=source_regions,   # one colour per region
-    target_region='CP',              # region whose incoming projections are shown
-    save_location='/path/to/cache',
-    allen_atlas_path='/path/to/allenCCF')
+proj.plot_interactive('CP')                  # region whose incoming projections are shown
 ```
 
 To render a single slice as a static figure (e.g. for a paper) instead of the widget,
 pass `static_ap` (a 100 µm AP index) and optionally `save_path`:
 
 ```python
-bsv.plot_upstream_projectome(
-    experiment_ids, source_regions, 'CP', save_location, allen_atlas_path,
-    static_ap=55, save_path='projectome_CP_ap55.svg')
+proj.plot_interactive('CP', static_ap=55, save_path='projectome_CP_ap55.svg')
 ```
 
 Source regions can also be discovered automatically with
 {func}`bsv.fetch_upstream_regions` (which finds every region projecting to the target)
-before choosing a subset to display.
+before choosing a subset to display. The underlying function is
+{func}`bsv.plot_upstream_projectome`.

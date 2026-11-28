@@ -2,6 +2,20 @@
 
 Complete reference for all public functions in Brain Street View.
 
+## Short form
+
+Set the folders once, load once, then plot from the result.
+
+```{eval-rst}
+.. autofunction:: bsv.set_paths
+.. autofunction:: bsv.get_paths
+.. autofunction:: bsv.load
+.. autoclass:: bsv.Projections
+   :members: plot, plot_3d, threshold, plot_injections, plot_interactive
+```
+
+The sections below are the step-by-step functions that the short form calls.
+
 ## Experiment discovery
 
 ```{eval-rst}

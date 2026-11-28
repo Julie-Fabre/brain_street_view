@@ -32,15 +32,31 @@ for iRegion = 1:size(regions,2)
     end
     fullURL = [baseURL, '[primary_structure_only$eq', primary, ']'];
 
-    %Get data from Allen
-    try
-        result = webread(fullURL);
-    catch ME
-        warning('Failed to fetch data from Allen API for region %s: %s', regions{iRegion}, ME.message);
-        continue;
+    %Get data from Allen. The service intermittently answers with an error
+    %for valid queries, so try a few times before giving up on a region.
+    result = [];
+    lastError = '';
+    for iAttempt = 1:3
+        try
+            result = webread(fullURL);
+            if isstruct(result) && isfield(result, 'success') && result.success
+                break;
+            end
+            lastError = char(string(result.msg));
+            result = [];
+        catch ME
+            lastError = ME.message;
+            result = [];
+        end
+        if iAttempt < 3
+            pause(1);
+        end
     end
-    if ~result.success
-        fprintf('Query failed!\n%s\nAt URL: %s\n\n', result.msg, fullURL);
+    if isempty(result)
+        warning('bsv:allenQueryFailed', ...
+            'Allen API query failed for region %s after 3 attempts, so its experiments are NOT included: %s', ...
+            regions{iRegion}, lastError);
+        continue;
     end
 
     %% get the experiment IDs

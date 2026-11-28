@@ -205,11 +205,12 @@ figHandle = figure('Color', 'w');
 imagesc(connectivityMatrix);
 
 % Set colormap
-if ischar(cmapName)
-    colormap(cmapName);
-else
-    colormap(cmapName);
+if ischar(cmapName) && isempty(which(cmapName))
+    % e.g. 'viridis' is not shipped with MATLAB
+    warning('bsv:colormapNotFound', 'Colormap ''%s'' not found on the MATLAB path, using ''parula''.', cmapName);
+    cmapName = 'parula';
 end
+colormap(cmapName);
 
 % Add colorbar
 cb = colorbar;

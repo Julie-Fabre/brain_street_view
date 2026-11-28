@@ -5,12 +5,13 @@ from matplotlib.path import Path
 from mpl_toolkits.axes_grid1.anchored_artists import AnchoredSizeBar
 from scipy.ndimage import gaussian_filter
 
-from .atlas_utils import load_atlas, find_structure_indices, get_structure_color
+from .atlas_utils import load_atlas, find_structure_indices, get_structure_color, normalize_plane
 
 
 def plot_connectivity(experiment_data, allen_atlas_path, output_region,
-                      number_of_chunks, number_of_pixels, plane,
-                      region_only, smoothing, color_limits, color, normalization_info='unknown',
+                      number_of_chunks=10, number_of_pixels=15, plane='coronal',
+                      region_only=True, smoothing=2, color_limits='global', color=None,
+                      normalization_info='unknown',
                       input_regions=None, region_groups=None, experiment_region_info=None,
                       normalize_by_group=False, custom_slices=None, slice_averaging=0,
                       atlas_type='allen', atlas_resolution=10):
@@ -73,6 +74,7 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
     if custom_slices is None:
         custom_slices = []
 
+    plane = normalize_plane(plane)
     av, st = load_atlas(allen_atlas_path, atlas_type, atlas_resolution)
     atlas_slice_spacing = atlas_resolution
 
@@ -82,6 +84,8 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
 
     # Find structure indices for output region
     curr_plot_structure_idx = find_structure_indices(st, output_region)
+    if not curr_plot_structure_idx:
+        raise ValueError(f'No atlas structure found for output_region {output_region!r}')
     plot_structure_color = get_structure_color(st, curr_plot_structure_idx[0])
 
     # Handle region groups

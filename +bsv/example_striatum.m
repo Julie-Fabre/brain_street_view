@@ -2,49 +2,25 @@
 % Analyze projection intensity per CP and NAc subregion using the Allen v2 atlas.
 
 %% Parameters
-saveLocation = '/home/julie/Dropbox/Data/AllenQueries';
-allenAtlasPath = '/home/julie/Dropbox/Atlas/allenCCF';
-allenAtlasPath_v2 = '/home/julie/Dropbox/Atlas/allenCCF_v2';
-fileName = '';
+% local folders - update these to match your setup (bsv.setPaths is
+% remembered across MATLAB sessions)
+bsv.setPaths('Atlas', '/path/to/allenCCF', 'Cache', '/path/to/AllenQueries');
+allenAtlasPath_v2 = '/path/to/allenCCF_v2'; % Allen v2 atlas, downloaded manually
 
-inputRegions = {'VISp', 'VISl', 'VISal', 'VISam', 'VISpl', 'VISpm', 'VISli', 'VISpor'};
-mouseLine = '';
-primaryInjection = true;
+sourceRegions = {'VISp', 'VISl', 'VISal', 'VISam', 'VISpl', 'VISpm', 'VISli', 'VISpor'};
+targetRegion = 'CP';
 
-subtractOtherHemisphere = false;
-normalizationMethod = 'injectionIntensity';
+%% 1. Load data and plot projections to CP
+proj = bsv.load(sourceRegions);
 
-numberOfSlices = 10;
-numberOfPixels = 15;
-outputRegion = 'CP';
-plane = 'coronal';
-smoothing = 2;
-colorLimits = 'global';
-regionOnly = true;
-color = [];
-
-%% 1. Fetch data and plot projections to CP
-experimentIDs = bsv.findConnectivityExperiments(inputRegions, mouseLine, primaryInjection);
-
-[experimentImgs, injectionSummary] = bsv.fetchConnectivityData(experimentIDs, saveLocation, fileName, ...
-    normalizationMethod, subtractOtherHemisphere, '', allenAtlasPath, false);
-
-[projectionMatrix_array, projectionMatrixCoordinates_ARA] = bsv.plotConnectivity(experimentImgs, ...
-    allenAtlasPath, outputRegion, numberOfSlices, numberOfPixels, plane, regionOnly, smoothing, ...
-    colorLimits, color, normalizationMethod);
+[projectionMatrix_array, projectionMatrixCoordinates_ARA] = bsv.plot(proj, targetRegion);
 
 %% 2. CP and NAc subregion analysis
 [subregionResults, globalResults] = bsv.analyzeCPSubregions(projectionMatrix_array, ...
     projectionMatrixCoordinates_ARA, allenAtlasPath_v2);
 
-%% 3. Combined connectivity + subregion analysis
-[projectionMatrix_array, projectionMatrixCoordinates_ARA, subregionResults, globalResults] = ...
-    bsv.plotConnectivityWithSubregionAnalysis(experimentImgs, allenAtlasPath, allenAtlasPath_v2, ...
-    outputRegion, numberOfSlices, numberOfPixels, plane, regionOnly, smoothing, colorLimits, ...
-    color, normalizationMethod);
-
-%% 4. Export results to CSV
-csvPath = fullfile(saveLocation, 'cp_subregion_analysis.csv');
+%% 3. Export results to CSV
+csvPath = fullfile(proj.cachePath, 'cp_subregion_analysis.csv');
 [subregionResults, globalResults] = bsv.analyzeCPSubregions(projectionMatrix_array, ...
-    projectionMatrixCoordinates_ARA, allenAtlasPath_v2, [], inputRegions, [], csvPath);
+    projectionMatrixCoordinates_ARA, allenAtlasPath_v2, [], sourceRegions, [], csvPath);
 fprintf('Results saved to: %s\n', csvPath);
