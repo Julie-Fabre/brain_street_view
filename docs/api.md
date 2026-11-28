@@ -44,6 +44,17 @@ The sections below are the step-by-step functions that the short form calls.
 .. autofunction:: bsv.threshold_connectivity
 ```
 
+## Gene expression (ISH)
+
+```{eval-rst}
+.. autofunction:: bsv.load_expression
+.. autoclass:: bsv.Expression
+   :members: plot
+.. autofunction:: bsv.find_expression_experiments
+.. autofunction:: bsv.fetch_expression_data
+.. autofunction:: bsv.fetch_expression_images
+```
+
 ## Analysis
 
 ```{eval-rst}

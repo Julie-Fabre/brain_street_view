@@ -14,7 +14,7 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
                       normalization_info='unknown',
                       input_regions=None, region_groups=None, experiment_region_info=None,
                       normalize_by_group=False, custom_slices=None, slice_averaging=0,
-                      atlas_type='allen', atlas_resolution=10):
+                      atlas_type='allen', atlas_resolution=10, hemisphere_collapse='sum'):
     """Plot 2D projection density slices for a target brain region.
 
     Parameters
@@ -59,6 +59,10 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
         Atlas type (default ``'allen'``).
     atlas_resolution : int, optional
         Atlas resolution in micrometres (10 or 20).
+    hemisphere_collapse : str, optional
+        How the two hemispheres are combined: ``'sum'`` (default, for
+        projection data) or ``'mean'`` (ignoring NaNs, for bilateral data
+        such as gene expression).
 
     Returns
     -------
@@ -171,13 +175,19 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
         projection_view_bins[i_chunk] = [x_edges, y_edges]
 
     # Collapse hemispheres
+    if hemisphere_collapse not in ('sum', 'mean'):
+        raise ValueError(f"hemisphere_collapse must be 'sum' or 'mean', got {hemisphere_collapse!r}")
     half_slices = experiment_data.shape[2] // 2
-    if experiment_data.ndim == 4:
-        n_groups = experiment_data.shape[3]
-        collapsed = experiment_data[:, :, :half_slices, :] + experiment_data[:, :, ::-1, :][:, :, :half_slices, :]
+    n_groups = experiment_data.shape[3] if experiment_data.ndim == 4 else 1
+    left = experiment_data[:, :, :half_slices]
+    right = experiment_data[:, :, ::-1][:, :, :half_slices]
+    if hemisphere_collapse == 'sum':
+        collapsed = left + right
     else:
-        n_groups = 1
-        collapsed = experiment_data[:, :, :half_slices] + experiment_data[:, :, ::-1][:, :, :half_slices]
+        n_valid = np.isfinite(left).astype(int) + np.isfinite(right)
+        collapsed = np.full(left.shape, np.nan)
+        np.divide(np.nan_to_num(left) + np.nan_to_num(right), n_valid,
+                  out=collapsed, where=n_valid > 0)
 
     # Number of plot rows: one per group present in the data. Grouping by
     # injection AP/ML/DV (or by region) in fetch_connectivity_data adds groups

@@ -5,7 +5,7 @@
 [![Tests](https://github.com/Julie-Fabre/brain_street_view/actions/workflows/tests.yml/badge.svg)](https://github.com/Julie-Fabre/brain_street_view/actions/workflows/tests.yml)
 [![Documentation](https://readthedocs.org/projects/brain-street-view/badge/?version=latest)](https://brain-street-view.readthedocs.io/en/latest/?badge=latest)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![MATLAB 2019a+](https://img.shields.io/badge/MATLAB-2019a%2B-orange.svg)](https://mathworks.com/products/matlab.html)
 
 Load and plot Allen Connectivity Data ([Oh et al., Nature, 2014](https://doi.org/10.1038/nature13186))
@@ -33,7 +33,7 @@ See the script `gettingStarted.mlx`. Requires MATLAB>=2019a.
 
 #### Python
 
-Brain Street View supports Python 3.9–3.12. We recommend installing into a fresh
+Brain Street View supports Python 3.10–3.12. We recommend installing into a fresh
 conda environment to avoid dependency conflicts:
 
 ```bash
@@ -90,6 +90,9 @@ proj.threshold('CP', 90)                       # keep the top 10% of pixels
 
 # one row per source region (or groups=[1, 1, 2] to pool regions)
 bsv.load(source=['VISp', 'VISl', 'VISam'], separate=True).plot('CP')
+
+# gene expression (Allen ISH) on the same slices, one row per gene
+bsv.load_expression(['Drd1', 'Drd2']).plot('CP')
 ```
 
 **MATLAB**

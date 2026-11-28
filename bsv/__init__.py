@@ -16,3 +16,5 @@ from .plot_connectivity_matrix import plot_connectivity_matrix
 from .atlas_utils import load_atlas, load_structure_tree, find_structure_indices, get_structure_color
 from .config import set_paths, get_paths
 from .projections import load, Projections
+from .expression import (load_expression, Expression, find_expression_experiments,
+                         fetch_expression_data, fetch_expression_images)

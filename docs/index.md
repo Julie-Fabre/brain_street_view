@@ -13,7 +13,7 @@ Available in both **Python** and **MATLAB**.
 
 ## Installation
 
-**Python:** (3.9–3.12). We recommend a fresh conda environment:
+**Python:** (3.10–3.12). We recommend a fresh conda environment:
 
 ```bash
 conda create -n bsv python=3.11
@@ -60,6 +60,7 @@ plot_injections
 interactive_viewer
 compare_regions
 thresholding
+gene_expression
 striatum_analysis
 examples
 api

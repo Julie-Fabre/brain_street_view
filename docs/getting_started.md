@@ -6,7 +6,7 @@ projection patterns to the striatum.
 
 ## Prerequisites
 
-Install the package (Python 3.9–3.12). A fresh conda environment is recommended:
+Install the package (Python 3.10–3.12). A fresh conda environment is recommended:
 
 ```bash
 conda create -n bsv python=3.11
