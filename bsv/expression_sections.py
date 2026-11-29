@@ -645,7 +645,7 @@ def _experiment_for_gene(expr, gene):
 
 def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', align=True, boundaries=True,
                                 static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4,
-                                gif_width=900):
+                                gif_width=900, warp=True):
     """Scroll through the ISH sections of one or more genes, with the atlas drawn on them.
 
     See :meth:`bsv.Expression.plot_interactive`.
@@ -692,6 +692,43 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
     ap_axis = series_of[0]['ap']          # the slider follows the sections of the first gene
 
     panels = {}
+    background = 0 if view == 'expression' else 255       # the mask has a black background
+    # the atlas frame the sections are warped into: the box around the brain, seen from the front
+    brain = np.any(av > 1, axis=0)
+    rows, cols = np.nonzero(brain.any(axis=1))[0], np.nonzero(brain.any(axis=0))[0]
+    pad = 300.0
+    frame = (max(rows[0] * res - pad, 0), min((rows[-1] + 1) * res + pad, av.shape[1] * res),
+             max(cols[0] * res - pad, 0), min((cols[-1] + 1) * res + pad, av.shape[2] * res))   # DV, ML in um
+
+    def _warped(picture, meta, image, alignment, scale):
+        """The section resampled into the atlas frame, and the atlas label of each of its pixels."""
+        from scipy.interpolate import LinearNDInterpolator
+        from scipy.ndimage import map_coordinates
+        pixel = image['resolution'] * scale
+        step = 4 * scale                                 # where each point of the section falls in the atlas
+        gx, gy = np.meshgrid(np.arange(step / 2, image['width'], step), np.arange(step / 2, image['height'], step))
+        ref = image_to_reference(meta, image, gx, gy, alignment)
+        # ... inverted: for each point of the atlas frame, where it is in the section (and at which level)
+        inverse = LinearNDInterpolator(ref[..., 1:].reshape(-1, 2),
+                                       np.stack([gx.ravel(), gy.ravel(), ref[..., 0].ravel()], axis=1))
+        dv, ml = np.meshgrid(np.arange(frame[0] + pixel / 2, frame[1], pixel),
+                             np.arange(frame[2] + pixel / 2, frame[3], pixel), indexing='ij')
+        found = inverse(dv, ml)
+        covered = ~np.isnan(found[..., 0])
+        at = [np.where(covered, found[..., 1] / scale - 0.5, -10), np.where(covered, found[..., 0] / scale - 0.5, -10)]
+        picture = picture[..., :3] if picture.ndim == 3 else np.repeat(picture[..., None], 3, axis=2)
+        # outside the section, continue with the colour of the empty slide around the tissue
+        rim = np.concatenate([picture[0], picture[-1], picture[:, 0], picture[:, -1]]).astype(float)
+        fill = np.median(rim, axis=0) if view == 'ish' else np.full(3, float(background))
+        out = np.stack([map_coordinates(picture[..., c].astype(float), at, order=1, mode='constant', cval=fill[c])
+                        for c in range(3)], axis=-1)
+        out = np.clip(out, 0, 255).astype(np.uint8)
+        vox = np.floor(np.stack([np.where(covered, found[..., 2], 0), dv, ml], axis=-1) / res).astype(int)
+        inside = covered & np.all((vox >= 0) & (vox < np.array(av.shape)), axis=-1)
+        label = np.ones(dv.shape, dtype=av.dtype)        # 1: outside the brain
+        label[inside] = av[vox[inside, 0], vox[inside, 1], vox[inside, 2]]
+        level = float(np.median(found[..., 2][inside])) if inside.any() else float(ref[..., 0].mean())
+        return out, label, level
 
     def _panel(i_gene, i_section):
         key = (i_gene, i_section)
@@ -705,18 +742,24 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
         save_dir = os.path.join(expr.cache_path, 'expression', str(meta['experiment_id']), 'sections')
         picture = fetch_section_image(image['id'], save_dir, downsample, view=view)
         alignment = align_section(meta, image, expr.cache_path, expr.atlas_path) if align else None
-        step = scale                                     # atlas label of every pixel shown, for the outlines
-        gx, gy = np.meshgrid(np.arange(step / 2, image['width'], step), np.arange(step / 2, image['height'], step))
-        ref = image_to_reference(meta, image, gx, gy, alignment)
-        vox = np.floor(ref / res).astype(int)
-        inside = np.all((vox >= 0) & (vox < np.array(av.shape)), axis=-1)
-        label = np.ones(gx.shape, dtype=av.dtype)        # 1: outside the brain
-        label[inside] = av[vox[inside, 0], vox[inside, 1], vox[inside, 2]]
+        if warp:                                         # every section in the same atlas frame
+            picture, label, level = _warped(picture, meta, image, alignment, scale)
+            x, y = np.arange(label.shape[1]) + 0.5, np.arange(label.shape[0]) + 0.5
+        else:                                            # the section as it was imaged
+            step = scale                                 # atlas label of every pixel shown, for the outlines
+            gx, gy = np.meshgrid(np.arange(step / 2, image['width'], step),
+                                 np.arange(step / 2, image['height'], step))
+            ref = image_to_reference(meta, image, gx, gy, alignment)
+            vox = np.floor(ref / res).astype(int)
+            inside = np.all((vox >= 0) & (vox < np.array(av.shape)), axis=-1)
+            label = np.ones(gx.shape, dtype=av.dtype)    # 1: outside the brain
+            label[inside] = av[vox[inside, 0], vox[inside, 1], vox[inside, 2]]
+            x, y, level = gx[0] / scale, gy[:, 0] / scale, float(ref[..., 0].mean())
         edge = np.zeros(label.shape, dtype=bool)         # where neighbouring pixels differ
         edge[:, 1:] |= label[:, 1:] != label[:, :-1]
         edge[1:, :] |= label[1:, :] != label[:-1, :]
-        panels[key] = {'image': picture, 'label': label, 'edge': edge, 'x': gx[0] / scale, 'y': gy[:, 0] / scale,
-                       'ap_um': float(ref[..., 0].mean()), 'um_per_pixel': px * scale,
+        panels[key] = {'image': picture, 'label': label, 'edge': edge, 'x': x, 'y': y,
+                       'ap_um': level, 'um_per_pixel': px * scale,
                        'image_id': image['id'], 'section_number': image['section_number']}
         return panels[key]
 

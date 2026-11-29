@@ -241,6 +241,8 @@ def test_plot_interactive_static(atlas_path, save_location, tmp_path):
     out = tmp_path / 'frame.png'
     expr.plot_interactive('DG', resolution=32, align=False, static_ap=75, save_path=str(out))
     assert out.exists() and out.stat().st_size > 10000
+    # the section as imaged, instead of warped into the atlas frame
+    expr.plot_interactive('DG', resolution=32, align=False, static_ap=75, warp=False)
     with pytest.raises(ValueError):
         expr.plot_interactive('not_a_region', align=False, static_ap=75)
 

@@ -205,7 +205,8 @@ quarter by volume, so pick the outline that matches the gene.
 `expr.plot_interactive` opens a slider in Jupyter that moves front to back
 through the tissue sections. Each gene is one panel showing a whole section,
 with the boundaries of all atlas structures drawn as thin lines and the regions
-you name outlined in colour.
+you name outlined in colour. Every section is resampled into the atlas frame,
+so all sections and all genes line up and the view stays still as you scroll.
 
 ```{image} ../images/docs/expression_scroll.gif
 :width: 100%
@@ -220,13 +221,17 @@ expr.plot_interactive(
     resolution=16,     # µm per pixel
     view='ish',        # 'ish' for the stained tissue, 'expression' for the Allen expression mask
     align=True,        # refine the alignment as in plot_sections (needs itk-elastix)
-    boundaries=True)   # draw the boundaries of all atlas structures
+    boundaries=True,   # draw the boundaries of all atlas structures
+    warp=True)         # resample sections into the atlas frame; False shows them as imaged
 ```
 
 The slider follows the sections of the first gene; the other genes show their
 nearest section, so panels can be up to 100 µm apart. With `align=True` each
 section is aligned the first time it is shown (a few seconds) and then cached;
-the same [limitations](#limitations-of-the-alignment) apply.
+the same [limitations](#limitations-of-the-alignment) apply. Warping moves
+the tissue to the atlas with that alignment, so where the alignment is off the
+tissue is displaced by the same amount; the images are meant for browsing, not
+for measuring.
 
 For a single section as a static figure pass `static_ap` (an ARA level, in
 100 µm units) and optionally `save_path`; for an animation through all sections

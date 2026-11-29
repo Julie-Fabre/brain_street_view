@@ -477,7 +477,8 @@ class Expression:
 
 
     def plot_interactive(self, regions=None, resolution=16, view='ish', align=True, boundaries=True,
-                         static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4, gif_width=900):
+                         static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4, gif_width=900,
+                         warp=True):
         """Scroll through the brain, section by section, with the atlas drawn on the ISH images.
 
         Opens a slider in Jupyter. Each gene is one panel showing a whole
@@ -503,6 +504,11 @@ class Expression:
             it is shown, then it is cached).
         boundaries : bool
             Draw the boundaries of all atlas structures as thin lines.
+        warp : bool
+            Resample every section into the atlas frame (default), so that
+            all sections and all genes line up and the view does not move
+            from one section to the next. ``False`` shows each section as it
+            was imaged, with the atlas drawn on it.
         static_ap : float, optional
             Instead of the slider, draw the single section nearest this ARA
             level (100 um units), and save it to *save_path* if given.
@@ -513,7 +519,7 @@ class Expression:
         """
         from .expression_sections import plot_expression_interactive
         return plot_expression_interactive(self, regions, resolution, view, align, boundaries,
-                                           static_ap, save_path, save_gif, gif_step, gif_fps, gif_width)
+                                           static_ap, save_path, save_gif, gif_step, gif_fps, gif_width, warp)
 
 def load_expression(genes, plane=None, metric='energy', reload=False,
                     atlas=None, cache=None, outlines='2011'):
