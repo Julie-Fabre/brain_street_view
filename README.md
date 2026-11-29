@@ -19,10 +19,10 @@ Available in both **MATLAB** and **Python**. **[Documentation](https://brain-str
 *Scroll through the brain to see projections into a target region from several source areas at once, each in its own colour ([interactive slice viewer](https://brain-street-view.readthedocs.io/en/latest/interactive_viewer.html)).*
 
 <p align="center">
-  <img src="./images/docs/expression_scroll.gif" width="100%" alt="Scrolling front to back through Allen ISH tissue sections for three genes (Prox1, Rgs9, Slc17a6) side by side, with atlas boundaries drawn on the tissue and the dentate gyrus granule layer and caudate putamen outlined in colour">
+  <img src="./images/docs/expression_scroll.gif" width="80%" alt="Scrolling front to back through the brain, showing where three genes are expressed (Prox1, Rgs9, Slc17a6), each in its own colour on the atlas outlines, from Allen ISH tissue sections">
 </p>
 
-*Scroll through Allen ISH gene expression section by section, several genes side by side, with the atlas drawn on the tissue ([gene expression](https://brain-street-view.readthedocs.io/en/latest/gene_expression.html)).*
+*Scroll through the brain to see where genes are expressed (Allen ISH), each gene in its own colour ([gene expression](https://brain-street-view.readthedocs.io/en/latest/gene_expression.html)).*
 
 ### 🏁 Quick start
 
@@ -103,7 +103,7 @@ bsv.load(source=['VISp', 'VISl', 'VISam'], separate=True).plot('CP')
 expr = bsv.load_expression(['Drd1', 'Drd2'])
 expr.plot('CP')                                # 200 um expression grid on the same slices, one row per gene
 expr.plot_sections('CP')                       # the ISH tissue sections at full resolution, region outlined
-expr.plot_interactive('CP')                    # scroll through whole sections with the atlas on top (Jupyter)
+expr.plot_interactive('CP')                    # scroll through the brain, one colour per gene (Jupyter)
 ```
 
 **MATLAB**
@@ -212,7 +212,7 @@ See `+bsv/example.m` for the full MATLAB workflow.
  - gene expression (Allen ISH): *Prox1* tissue sections through the dentate gyrus at 4 µm per pixel, granule cell layer outlined (`expr.plot_sections('DG-sg')`)
 <img src="./images/docs/plot_expression_sections_Prox1_DG.png" width="100%" title="ish_sections_prox1" vspace = "20">
 
-- gene expression (Allen ISH): whole sections for several genes with the atlas drawn on top, one frame of the interactive navigator (`expr.plot_interactive(['DG-sg', 'CP'])`)
+- gene expression (Allen ISH): *Prox1*, *Rgs9* and *Slc17a6* expression from the tissue sections, each in its own colour on the atlas, one frame of the interactive navigator (`expr.plot_interactive()`)
 <img src="./images/docs/plot_expression_interactive.png" width="100%" title="ish_navigator" vspace = "20">
 
 - gene expression (Allen ISH): *Drd1* and *Drd2* expression in the striatum, from the 200 µm expression grid (`expr.plot('CP')`)

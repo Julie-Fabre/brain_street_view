@@ -203,43 +203,60 @@ quarter by volume, so pick the outline that matches the gene.
 ## Interactive section navigator
 
 `expr.plot_interactive` opens a slider in Jupyter that moves front to back
-through the tissue sections. Each gene is one panel showing a whole section,
-with the boundaries of all atlas structures drawn as thin lines and the regions
-you name outlined in colour. Every section is resampled into the atlas frame,
-so all sections and all genes line up and the view stays still as you scroll.
+through the brain, one tissue section at a time (sections are 200 µm apart).
+By default it shows the expression detected in each section, one colour per
+gene, on the atlas outlines.
 
 ```{image} ../images/docs/expression_scroll.gif
 :width: 100%
 ```
-*Scrolling through the ISH sections of Prox1, Rgs9 and Slc17a6, with the dentate gyrus granule layer and the caudate putamen outlined.*
+*Scrolling through the expression of Prox1 (dentate gyrus), Rgs9 (striatum) and Slc17a6 (thalamus and other glutamatergic nuclei), from their ISH sections.*
 
 **Python** (not yet available in MATLAB):
 ```python
 expr = bsv.load_expression(['Prox1', 'Rgs9', 'Slc17a6'], plane='coronal')
 expr.plot_interactive(
-    ['DG-sg', 'CP'],   # region(s) to outline in colour (optional)
+    None,              # region(s) to mark (optional): shaded in grey and outlined
     resolution=16,     # µm per pixel
-    view='ish',        # 'ish' for the stained tissue, 'expression' for the Allen expression mask
+    view='signal',     # 'signal': detected expression, one colour per gene, all genes in one panel
+                       # 'ish': the stained tissue itself, one panel per gene, atlas drawn on top
+                       # 'expression': the Allen expression mask, one panel per gene
     align=True,        # refine the alignment as in plot_sections (needs itk-elastix)
     boundaries=True,   # draw the boundaries of all atlas structures
-    warp=True)         # resample sections into the atlas frame; False shows them as imaged
+    warp=True)         # resample sections into the atlas frame; False ('ish', 'expression') shows them as imaged
 ```
 
-The slider follows the sections of the first gene; the other genes show their
-nearest section, so panels can be up to 100 µm apart. With `align=True` each
-section is aligned the first time it is shown (a few seconds) and then cached;
-the same [limitations](#limitations-of-the-alignment) apply. Warping moves
-the tissue to the atlas with that alignment, so where the alignment is off the
-tissue is displaced by the same amount; the images are meant for browsing, not
-for measuring.
+What is shown:
+
+- **Signal.** The expression mask the Allen Institute computed for each tissue
+  section (where labelled cells were detected, and how strongly), at the
+  resolution of the image and without any smoothing. It comes from one
+  experiment per gene (a coronal one when there is one), not from the 200 µm
+  grid.
+- **Atlas frame.** Every section is resampled into the atlas frame with the
+  refined alignment, so sections and genes line up and the view stays still as
+  you scroll. The atlas outlines are those of the plane of the first gene's
+  section; the other genes show their nearest section, which can be up to
+  100 µm away.
+- **Outlines.** The borders between atlas structures are rounded and softened
+  for display, so they can differ from the atlas voxels by about one voxel
+  (25 µm).
+
+With `align=True` each section is aligned the first time it is shown (a few
+seconds) and then cached; the same
+[limitations](#limitations-of-the-alignment) apply. Warping moves the tissue to
+the atlas with that alignment, so where the alignment is off the signal is
+displaced by the same amount; the view is meant for browsing, not for
+measuring.
 
 For a single section as a static figure pass `static_ap` (an ARA level, in
 100 µm units) and optionally `save_path`; for an animation through all sections
 pass `save_gif`:
 
 ```python
-expr.plot_interactive(['DG-sg', 'CP'], static_ap=70, save_path='ish_level70.png')
-expr.plot_interactive(['DG-sg', 'CP'], save_gif='ish_scroll.gif')
+expr.plot_interactive(static_ap=70, save_path='ish_level70.png')
+expr.plot_interactive(save_gif='ish_scroll.gif')
+expr.plot_interactive(['DG-sg', 'CP'], view='ish')   # the tissue itself, regions outlined in colour
 ```
 
 ## Slices of the expression grid

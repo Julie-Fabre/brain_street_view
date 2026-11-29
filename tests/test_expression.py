@@ -239,12 +239,25 @@ def test_plot_interactive_static(atlas_path, save_location, tmp_path):
     expr = bsv.load_expression('Prox1', plane='coronal', atlas=atlas_path, cache=save_location,
                                outlines='ccfv3')
     out = tmp_path / 'frame.png'
-    expr.plot_interactive('DG', resolution=32, align=False, static_ap=75, save_path=str(out))
+    expr.plot_interactive('DG', resolution=32, align=False, static_ap=75, save_path=str(out))   # signal view
     assert out.exists() and out.stat().st_size > 10000
-    # the section as imaged, instead of warped into the atlas frame
-    expr.plot_interactive('DG', resolution=32, align=False, static_ap=75, warp=False)
+    # the tissue itself, warped into the atlas frame, then as imaged
+    expr.plot_interactive('DG', resolution=32, view='ish', align=False, static_ap=75)
+    expr.plot_interactive('DG', resolution=32, view='ish', align=False, static_ap=75, warp=False)
     with pytest.raises(ValueError):
         expr.plot_interactive('not_a_region', align=False, static_ap=75)
+
+
+def test_smooth_outlines():
+    """Borders between labels are drawn as soft lines; the labels themselves are kept."""
+    from bsv.expression_sections import _smooth_outlines
+    label = np.ones((40, 60), dtype=np.uint16)
+    label[10:30, 15:45] = 7
+    smooth, line = _smooth_outlines(label)
+    assert smooth.shape == label.shape and set(np.unique(smooth)) == {1, 7}
+    assert (smooth != label).mean() < 0.01              # only corners are rounded
+    assert line.shape == label.shape and 0 <= line.min() and line.max() <= 1
+    assert line[20, 15] > 0.5 and line[20, 30] == 0 and line[2, 2] == 0   # on the border / away from it
 
 
 def test_align_section_recovers_a_known_shift(tmp_path, monkeypatch):

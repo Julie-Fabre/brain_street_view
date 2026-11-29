@@ -643,7 +643,26 @@ def _experiment_for_gene(expr, gene):
     return next((e for e in candidates if e['plane'] == 'coronal'), candidates[0])
 
 
-def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', align=True, boundaries=True,
+def _smooth_outlines(label):
+    """Atlas labels with rounded borders, and an anti-aliased drawing (0 to 1) of those borders.
+
+    Atlas voxels give staircase borders once drawn larger than they are. The
+    labels are put on a grid twice as fine and each point takes the most
+    common label around it, which rounds the steps; the borders are then
+    drawn on the fine grid and averaged back down, which softens the lines.
+    """
+    from scipy.ndimage import median_filter, gaussian_filter
+    h, w = label.shape
+    fine = np.repeat(np.repeat(label, 2, axis=0), 2, axis=1)
+    fine = median_filter(fine, size=5)      # with two labels across a border, the median is the commoner one
+    edge = np.zeros(fine.shape, dtype=bool)
+    edge[:, 1:] |= fine[:, 1:] != fine[:, :-1]
+    edge[1:, :] |= fine[1:, :] != fine[:-1, :]
+    line = gaussian_filter(edge.astype(float), 0.8).reshape(h, 2, w, 2).mean(axis=(1, 3))
+    return fine[::2, ::2], np.clip(2.2 * line, 0, 1)
+
+
+def plot_expression_interactive(expr, regions=None, resolution=16, view='signal', align=True, boundaries=True,
                                 static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4,
                                 gif_width=900, warp=True):
     """Scroll through the ISH sections of one or more genes, with the atlas drawn on them.
@@ -651,10 +670,14 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
     See :meth:`bsv.Expression.plot_interactive`.
     """
     import matplotlib.pyplot as plt
+    from scipy.ndimage import gaussian_filter
     from .atlas_utils import load_atlas, find_structure_indices, get_structure_color
 
-    if view not in VIEWS:
-        raise ValueError(f'view must be one of {VIEWS}, got {view!r}')
+    if view not in VIEWS + ('signal',):
+        raise ValueError(f"view must be one of {VIEWS + ('signal',)}, got {view!r}")
+    signal_view = view == 'signal'       # detected expression only, one colour per gene, on the atlas drawing
+    if signal_view:
+        warp = True                      # genes can only share one drawing in the atlas frame
     regions = [] if regions is None else [regions] if isinstance(regions, str) else list(regions)
     av, st = load_atlas(expr.atlas_path, expr.atlas_type, expr.atlas_resolution)
     res = expr.atlas_resolution
@@ -692,7 +715,7 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
     ap_axis = series_of[0]['ap']          # the slider follows the sections of the first gene
 
     panels = {}
-    background = 0 if view == 'expression' else 255       # the mask has a black background
+    background = 255 if view == 'ish' else 0              # the expression mask has a black background
     # the atlas frame the sections are warped into: the box around the brain, seen from the front
     brain = np.any(av > 1, axis=0)
     rows, cols = np.nonzero(brain.any(axis=1))[0], np.nonzero(brain.any(axis=0))[0]
@@ -740,7 +763,8 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
         downsample = int(max(0, np.floor(np.log2(max(resolution / px, 1)) + 0.5)))
         scale = 2 ** downsample
         save_dir = os.path.join(expr.cache_path, 'expression', str(meta['experiment_id']), 'sections')
-        picture = fetch_section_image(image['id'], save_dir, downsample, view=view)
+        picture = fetch_section_image(image['id'], save_dir, downsample,
+                                      view='expression' if signal_view else view)
         alignment = align_section(meta, image, expr.cache_path, expr.atlas_path) if align else None
         if warp:                                         # every section in the same atlas frame
             picture, label, level = _warped(picture, meta, image, alignment, scale)
@@ -755,17 +779,63 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
             label = np.ones(gx.shape, dtype=av.dtype)    # 1: outside the brain
             label[inside] = av[vox[inside, 0], vox[inside, 1], vox[inside, 2]]
             x, y, level = gx[0] / scale, gy[:, 0] / scale, float(ref[..., 0].mean())
-        edge = np.zeros(label.shape, dtype=bool)         # where neighbouring pixels differ
-        edge[:, 1:] |= label[:, 1:] != label[:, :-1]
-        edge[1:, :] |= label[1:, :] != label[:-1, :]
+        label, edge = _smooth_outlines(label)            # borders between atlas structures, as smooth lines
         panels[key] = {'image': picture, 'label': label, 'edge': edge, 'x': x, 'y': y,
                        'ap_um': level, 'um_per_pixel': px * scale,
                        'image_id': image['id'], 'section_number': image['section_number']}
+        if signal_view:                                  # how strongly expression was detected, 0 to 1
+            panels[key]['signal'] = np.clip((picture.max(axis=2).astype(float) - 40) / 160, 0, 1)
         return panels[key]
 
     line = (1.0, 1.0, 1.0) if view == 'expression' else (0.1, 0.2, 0.45)   # the mask has a black background
 
+    gene_color = [(0.12, 0.47, 0.71), (1.0, 0.5, 0.05), (0.17, 0.63, 0.17), (0.84, 0.15, 0.16),
+                  (0.58, 0.4, 0.74), (0.55, 0.34, 0.29)]
+
+    def _draw_signal(i_section):
+        """All genes in one panel: detected expression in the colour of the gene, on the atlas drawing."""
+        from matplotlib.patches import Patch
+        shown = [_panel(i_gene, int(np.argmin(np.abs(entry['ap'] - ap_axis[i_section]))))
+                 for i_gene, entry in enumerate(series_of)]
+        first = shown[0]                                 # the atlas is drawn on the plane of the first gene
+        fig, ax = plt.subplots(figsize=(9, 5.6))
+        fig.patch.set_facecolor('white')
+        ax.axis('off')
+        drawing = np.ones(first['label'].shape + (3,))
+        for idx in region_idx:
+            drawing[np.isin(first['label'], idx)] = 0.87             # the regions asked for, in light grey
+        ax.imshow(drawing, interpolation='nearest')
+        for i_gene, p in enumerate(shown):
+            layer = np.zeros(p['signal'].shape + (4,))
+            layer[..., :3] = gene_color[i_gene % len(gene_color)]
+            layer[..., 3] = p['signal']
+            ax.imshow(layer, interpolation='nearest', extent=(0, drawing.shape[1], drawing.shape[0], 0))
+        if boundaries:
+            overlay = np.zeros(first['edge'].shape + (4,))
+            overlay[..., 3] = 0.75 * first['edge']
+            ax.imshow(overlay, interpolation='nearest')
+        for idx, color in zip(region_idx, region_color):
+            mask = np.isin(first['label'], idx)
+            if mask.any():
+                ax.contour(first['x'], first['y'], gaussian_filter(mask.astype(float), 1.0), levels=[0.5],
+                           colors='black', linewidths=1.2)
+        ax.set_xlim(0, drawing.shape[1])
+        ax.set_ylim(drawing.shape[0], 0)
+        bar = 1000 / first['um_per_pixel']
+        x0, y0 = drawing.shape[1] * 0.03, drawing.shape[0] * 0.97
+        ax.plot([x0, x0 + bar], [y0, y0], color='black', linewidth=2.5)
+        ax.text(x0 + bar / 2, y0 - drawing.shape[0] * 0.015, '1 mm', ha='center', va='bottom', fontsize=9)
+        handles = [Patch(facecolor=gene_color[k % len(gene_color)], label=entry['gene'])
+                   for k, entry in enumerate(series_of)]
+        ax.legend(handles=handles, loc='upper right', title='Genes', framealpha=0.6, fontsize=9)
+        shaded = f'      shaded: {", ".join(regions)}' if regions else ''
+        ax.set_title(f'ISH expression      ARA level {first["ap_um"] / 100:.0f}{shaded}', fontsize=11, pad=6)
+        plt.tight_layout()
+        return fig
+
     def _draw(i_section):
+        if signal_view:
+            return _draw_signal(i_section)
         n = len(series_of)
         fig, axes = plt.subplots(1, n, figsize=(5.2 * n, 4.4), squeeze=False)
         fig.patch.set_facecolor('white')
@@ -779,12 +849,13 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
             if boundaries:
                 overlay = np.zeros(p['edge'].shape + (4,))
                 overlay[..., :3] = line
-                overlay[..., 3] = 0.3 * p['edge']
+                overlay[..., 3] = 0.4 * p['edge']
                 ax.imshow(overlay, extent=extent, interpolation='nearest')
             for idx, color in zip(region_idx, region_color):
                 mask = np.isin(p['label'], idx)
                 if mask.any():
-                    ax.contour(p['x'], p['y'], mask, levels=[0.5], colors=[color], linewidths=1.6)
+                    ax.contour(p['x'], p['y'], gaussian_filter(mask.astype(float), 1.0), levels=[0.5],
+                               colors=[color], linewidths=1.6)
             ax.set_xlim(0, p['image'].shape[1])
             ax.set_ylim(p['image'].shape[0], 0)
             ax.set_title(f'{entry["gene"]}      ARA level {p["ap_um"] / 100:.0f}', fontsize=12)
@@ -816,9 +887,18 @@ def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', a
             img = Image.fromarray(rgba[:, :, :3].copy())
             if gif_width and img.width > gif_width:
                 img = img.resize((int(gif_width), round(img.height * gif_width / img.width)))
-            frames.append(img.convert('P', palette=Image.ADAPTIVE, colors=128))
+            frames.append(img)
             plt.close(fig)
         if frames:
+            # one palette for the whole animation, so that colours do not change between frames
+            sample = frames[::max(1, len(frames) // 8)]
+            strip = Image.new('RGB', (sample[0].width * len(sample), sample[0].height), 'white')
+            for k, img in enumerate(sample):
+                strip.paste(img.resize(sample[0].size), (k * sample[0].width, 0))
+            for k, color in enumerate(gene_color + list(region_color)):     # the colours of the legend, exactly
+                strip.paste(tuple(int(round(255 * c)) for c in color[:3]), (40 * k, 0, 40 * k + 40, 40))
+            palette = strip.quantize(colors=255)
+            frames = [img.quantize(palette=palette, dither=Image.Dither.NONE) for img in frames]
             frames[0].save(save_gif, save_all=True, append_images=frames[1:],
                            duration=int(1000 / max(gif_fps, 1)), loop=0, optimize=True)
             print(f'Saved GIF: {save_gif} ({len(frames)} frames)')

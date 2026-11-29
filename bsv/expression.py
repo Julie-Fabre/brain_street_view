@@ -476,27 +476,32 @@ class Expression:
         return plot_expression_sections(self, regions, slices, margin, resolution, view, align)
 
 
-    def plot_interactive(self, regions=None, resolution=16, view='ish', align=True, boundaries=True,
+    def plot_interactive(self, regions=None, resolution=16, view='signal', align=True, boundaries=True,
                          static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4, gif_width=900,
                          warp=True):
-        """Scroll through the brain, section by section, with the atlas drawn on the ISH images.
+        """Scroll through the brain, section by section: gene expression on the atlas.
 
-        Opens a slider in Jupyter. Each gene is one panel showing a whole
-        tissue section (one experiment per gene, a coronal one when there is
-        one); the slider moves front to back through the sections of the
-        first gene and the other genes show their nearest section. Sections
-        are 200 um apart.
+        Opens a slider in Jupyter that moves front to back through the ISH
+        tissue sections (200 um apart; one experiment per gene, a coronal one
+        when there is one). The slider follows the sections of the first gene
+        and the other genes show their nearest section. Every section is
+        resampled into the atlas frame, so sections and genes line up.
 
         Parameters
         ----------
         regions : str or list of str, optional
-            Region acronym(s) to outline in colour.
+            Region acronym(s) to mark: shaded in grey and outlined in the
+            ``'signal'`` view, outlined in colour in the other views.
         resolution : float
             Target pixel size in um (16 by default: a whole section is then
             about 700 pixels wide).
         view : str
-            ``'ish'`` (default) for the stained tissue, or ``'expression'``
-            for the Allen expression mask.
+            ``'signal'`` (default): the expression detected by the Allen
+            Institute in each section, drawn in one colour per gene on the
+            atlas drawing, all genes in one panel (the atlas is drawn on the
+            plane of the first gene's section). ``'ish'``: the stained tissue
+            itself, one panel per gene, with the atlas drawn on it.
+            ``'expression'``: the Allen expression mask, one panel per gene.
         align : bool
             Refine the Allen alignment before drawing the atlas, as in
             :meth:`plot_sections` (needs the optional dependency
@@ -508,7 +513,8 @@ class Expression:
             Resample every section into the atlas frame (default), so that
             all sections and all genes line up and the view does not move
             from one section to the next. ``False`` shows each section as it
-            was imaged, with the atlas drawn on it.
+            was imaged, with the atlas drawn on it (``'ish'`` and
+            ``'expression'`` views only).
         static_ap : float, optional
             Instead of the slider, draw the single section nearest this ARA
             level (100 um units), and save it to *save_path* if given.
