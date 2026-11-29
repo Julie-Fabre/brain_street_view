@@ -1,7 +1,7 @@
 function [projectionMatrix_array, projectionMatrixCoordinates_ARA] = plotConnectivity(experimentData, allenAtlasPath, outputRegion,...
     numberOfChunks, numberOfPixels, plane,...
     regionOnly, smoothing, colorLimits, color, normalizationInfo,...
-    inputRegions, regionGroups, experimentRegionInfo, normalizeByGroup, customSlices, sliceAveraging, atlasType, atlasResolution)
+    inputRegions, regionGroups, experimentRegionInfo, normalizeByGroup, customSlices, sliceAveraging, atlasType, atlasResolution, hemisphereCollapse)
 % plotConnectivity - Plot brain connectivity data with optional region grouping
 %
 % Parameters:
@@ -27,6 +27,10 @@ function [projectionMatrix_array, projectionMatrixCoordinates_ARA] = plotConnect
 %                     the region (bin_size ≈ region_extent / numberOfPixels
 %                     × atlas_resolution µm).
 %   plane           - 'coronal' or 'sagittal'
+%   hemisphereCollapse (optional) - how the two hemispheres are combined:
+%                     'sum' (default, for projection data) or 'mean'
+%                     (ignoring NaNs, for bilateral data such as gene
+%                     expression; the colour scale then spans the data)
 %
 % this function needs cleaning up + commenting
 
@@ -73,6 +77,14 @@ if nargin < 19 || isempty(atlasResolution)
     atlasResolution = 10; % Default to 10um resolution
 end
 
+if nargin < 20 || isempty(hemisphereCollapse)
+    hemisphereCollapse = 'sum';
+end
+if ~ismember(hemisphereCollapse, {'sum', 'mean'})
+    error('bsv:invalidHemisphereCollapse', 'hemisphereCollapse must be ''sum'' or ''mean'', got ''%s''.', hemisphereCollapse);
+end
+useMean = strcmp(hemisphereCollapse, 'mean');
+
 % Accept both spellings of the sagittal plane ('sagittal' is the documented one)
 plane = lower(char(plane));
 if strcmp(plane, 'sagittal')
@@ -94,6 +106,11 @@ switch lower(atlasType)
         else
             error('Unsupported Allen atlas resolution: %d. Supported resolutions are 10 and 20 um.', atlasResolution);
         end
+    case 'allen2011'
+        % 2011 Allen Reference Atlas (see bsv.ensureAllen2011Atlas): same
+        % structure ids as the CCFv3 tree
+        annotationFile = sprintf('allen2011_annotation_%dum.npy', atlasResolution);
+        structureFile = 'structure_tree_safe_2017.csv';
     otherwise
         % For custom atlases, construct filename from type and resolution
         annotationFile = sprintf('%s_annotation_%dum.npy', atlasType, atlasResolution);
@@ -178,14 +195,16 @@ structureLimits = find(ismember(av(:, :, 1:1:end/2), curr_plot_structure_idx));
 if ~isempty(customSlices)
     % Use custom slices instead of automatic chunking
     % Convert Allen atlas slice numbers to array indices (multiply by 10 for 10um spacing)
-    customSlices_indices = customSlices * atlas_slice_spacing;
+    % ARA levels are in 100 um steps: convert to atlas voxels
+    levelToAtlas = 100 / atlas_slice_spacing;
+    customSlices_indices = customSlices * levelToAtlas;
     
     % Create chunks_region with boundaries for each custom slice
     % Each slice will be centered with sliceAveraging on each side
     chunks_region = [];
     for i = 1:length(customSlices_indices)
-        slice_start = customSlices_indices(i) - sliceAveraging * atlas_slice_spacing;
-        slice_end = customSlices_indices(i) + sliceAveraging * atlas_slice_spacing;
+        slice_start = customSlices_indices(i) - sliceAveraging * levelToAtlas;
+        slice_end = customSlices_indices(i) + sliceAveraging * levelToAtlas;
         chunks_region = [chunks_region, slice_start, slice_end];
     end
     
@@ -405,15 +424,24 @@ if size(experimentData, 4) > 1
         rightHemi = experimentData(:, :, end:-1:end-halfSlices+1, iGroup);
         
         
-        theseLocations_ap_dv_ml(:, :, :, iGroup) = leftHemi + rightHemi;
+        if useMean
+            theseLocations_ap_dv_ml(:, :, :, iGroup) = mean(cat(4, leftHemi, rightHemi), 4, 'omitnan');
+        else
+            theseLocations_ap_dv_ml(:, :, :, iGroup) = leftHemi + rightHemi;
+        end
     end
 else
     % Original 3D data - collapse hemispheres
     halfSlices = floor(size(experimentData, 3)/2);
     theseLocations_ap_dv_ml = zeros(size(experimentData, 1), size(experimentData, 2), halfSlices);
-    theseLocations_ap_dv_ml = ...
-        experimentData(:, :, 1:halfSlices) + ...
-        experimentData(:, :, end:-1:end-halfSlices+1);
+    if useMean
+        theseLocations_ap_dv_ml = mean(cat(4, experimentData(:, :, 1:halfSlices), ...
+            experimentData(:, :, end:-1:end-halfSlices+1)), 4, 'omitnan');
+    else
+        theseLocations_ap_dv_ml = ...
+            experimentData(:, :, 1:halfSlices) + ...
+            experimentData(:, :, end:-1:end-halfSlices+1);
+    end
 end
 
 
@@ -509,6 +537,16 @@ if normalizeByGroup && size(projectionMatrix{1}, 3) > 1
     end
 end
 
+% Colour scale: fixed 0-1 for projection data; for 'mean' collapse (e.g. gene
+% expression, in arbitrary units) it spans the data.
+globalCmapLimits = [0, 1];
+if useMean
+    allValues = cellfun(@(m) max(m(:), [], 'omitnan'), projectionMatrix);
+    if any(allValues > 0)
+        globalCmapLimits = [0, max(allValues)];
+    end
+end
+
 %% get and plot all fluorescence
 figProjection = figure('Name', 'Fluorescence intensity', 'Color', 'w');
 
@@ -568,7 +606,7 @@ for iChunk = 1:numberOfChunks
 
         % colormap limits
         maxValue = max(avgData(:));
-        thisCmap_limits = [0, 1];
+        thisCmap_limits = globalCmapLimits;
 
         % remove any data points outside of the region
         binnedArrayPixel = avgData;
@@ -576,8 +614,12 @@ for iChunk = 1:numberOfChunks
 
         % Apply Gaussian smoothing if requested
         if smoothing > 0
-            binnedArrayPixelSmooth = imgaussfilt(binnedArrayPixel, smoothing, 'FilterDomain', 'spatial');
-            % Restore NaN mask (imgaussfilt spreads NaN, so re-apply)
+            % imgaussfilt spreads NaN to every pixel within the kernel, so
+            % filter with NaN (outside the region / no data) set to 0, then
+            % restore the NaN mask
+            binnedArrayPixelFilled = binnedArrayPixel;
+            binnedArrayPixelFilled(isnan(binnedArrayPixel)) = 0;
+            binnedArrayPixelSmooth = imgaussfilt(binnedArrayPixelFilled, smoothing, 'FilterDomain', 'spatial');
             binnedArrayPixelSmooth(isnan(binnedArrayPixel)) = NaN;
         else
             binnedArrayPixelSmooth = binnedArrayPixel;
@@ -725,7 +767,13 @@ for iChunk = 1:numberOfChunks
             end
             
             % Determine appropriate label based on normalization
-            if normalizeByGroup
+            if startsWith(normalizationInfo, 'ISH')
+                % gene expression: label is given by the caller
+                labelText = normalizationInfo;
+                if normalizeByGroup && nGroups > 1
+                    labelText = [labelText newline '(normalized by gene)'];
+                end
+            elseif normalizeByGroup
                 % Group normalization overrides other normalization for display
                 labelText = ['Projection intensity' newline '(normalized by group)'];
             else

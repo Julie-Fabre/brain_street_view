@@ -37,6 +37,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+align = ["itk-elastix"]
 
 [project.urls]
 Homepage = "https://github.com/Julie-Fabre/brain_street_view"

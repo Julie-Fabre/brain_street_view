@@ -49,10 +49,20 @@ The sections below are the step-by-step functions that the short form calls.
 ```{eval-rst}
 .. autofunction:: bsv.load_expression
 .. autoclass:: bsv.Expression
-   :members: plot
+   :members: plot, plot_slices, plot_sections
 .. autofunction:: bsv.find_expression_experiments
 .. autofunction:: bsv.fetch_expression_data
 .. autofunction:: bsv.fetch_expression_images
+```
+
+Alignment of ISH sections to the atlas (used by `Expression.plot_sections`; needs the
+optional dependency `itk-elastix`, see {doc}`gene_expression` for how well it works and
+its limitations):
+
+```{eval-rst}
+.. autofunction:: bsv.expression_sections.align_series
+.. autofunction:: bsv.expression_sections.align_section
+.. autofunction:: bsv.expression_sections.image_to_reference
 ```
 
 ## Analysis

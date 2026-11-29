@@ -17,6 +17,103 @@ _AUTO_DOWNLOAD_URLS = {
 }
 
 
+# The 2011 (Nissl-based) Allen Reference Atlas annotation, which the Allen ISH
+# gene expression data are registered to. Same coordinate frame as CCFv3.
+_ALLEN_2011_URL = ('https://download.alleninstitute.org/informatics-archive/current-release/'
+                   'mouse_ccf/annotation/mouse_2011/annotation_{resolution}.nrrd')
+ALLEN_2011_RESOLUTIONS = (25, 50, 100)
+
+
+def _read_nrrd(path):
+    """Read a (raw or gzip-encoded) NRRD volume, as distributed by the Allen Institute."""
+    import gzip
+    with open(path, 'rb') as f:
+        content = f.read()
+    header, data = content.split(b'\n\n', 1)
+    fields = dict(line.split(': ', 1) for line in header.decode('ascii', 'replace').split('\n')
+                  if ': ' in line)
+    dtype = {'unsigned int': '<u4', 'uint32': '<u4', 'uint32_t': '<u4', 'unsigned short': '<u2',
+             'uint16': '<u2', 'uint16_t': '<u2', 'unsigned char': 'u1', 'uint8': 'u1',
+             'float': '<f4'}[fields['type']]
+    if fields['encoding'] in ('gzip', 'gz'):
+        data = gzip.decompress(data)
+    sizes = [int(n) for n in fields['sizes'].split()]
+    return np.frombuffer(data, dtype=dtype).reshape(sizes, order='F')
+
+
+def annotation_ids_to_index(annotation, st):
+    """Convert a volume of Allen structure ids to 1-based structure tree row numbers.
+
+    This is the ``by_index`` convention of the atlas volumes used here. Ids
+    missing from the tree (including 0, outside the brain) map to 1 (root).
+    """
+    ids = st['id'].values.astype(np.int64)
+    order = np.argsort(ids)
+    pos = np.clip(np.searchsorted(ids[order], annotation), 0, len(ids) - 1)
+    index = np.where(ids[order][pos] == annotation, order[pos] + 1, 1)
+    return index.astype(np.uint16)
+
+
+def ensure_allen_2011_atlas(allen_atlas_path, atlas_resolution=25):
+    """Make sure the 2011 Allen Reference Atlas files are in *allen_atlas_path*.
+
+    Downloads the annotation from the Allen Institute on first use (5 MB at
+    25 um) and saves it in the format the plotting functions read
+    (``allen2011_annotation_<res>um.npy``, indexing ``structure_tree_safe_2017.csv``).
+    """
+    if atlas_resolution not in ALLEN_2011_RESOLUTIONS:
+        raise ValueError(f'The 2011 Allen atlas is available at {ALLEN_2011_RESOLUTIONS} um, '
+                         f'got {atlas_resolution}')
+    allen_atlas_path = str(allen_atlas_path)
+    os.makedirs(allen_atlas_path, exist_ok=True)
+    annotation_file, structure_file = get_atlas_files('allen2011', atlas_resolution)
+    annotation_path = os.path.join(allen_atlas_path, annotation_file)
+    # structure ids are shared with the CCFv3 structure tree
+    ccf_tree = os.path.join(allen_atlas_path, structure_file)
+    if not os.path.exists(ccf_tree):
+        _download_file(_AUTO_DOWNLOAD_URLS[structure_file], ccf_tree, structure_file)
+    if os.path.exists(annotation_path):
+        return
+    st = load_structure_tree(ccf_tree)
+
+    nrrd_path = os.path.join(allen_atlas_path, f'allen2011_annotation_{atlas_resolution}.nrrd')
+    _download_file(_ALLEN_2011_URL.format(resolution=atlas_resolution), nrrd_path,
+                   f'2011 Allen Reference Atlas annotation ({atlas_resolution} um)')
+    try:
+        np.save(annotation_path, annotation_ids_to_index(_read_nrrd(nrrd_path), st))
+    finally:
+        os.remove(nrrd_path)
+
+
+_ALLEN_NISSL_URL = ('https://download.alleninstitute.org/informatics-archive/current-release/'
+                    'mouse_ccf/ara_nissl/ara_nissl_{resolution}.nrrd')
+
+
+def load_allen_nissl(allen_atlas_path, resolution=25):
+    """Load the Nissl volume of the 2011 Allen Reference Atlas (AP x DV x ML).
+
+    This is the volume the Allen ISH data were registered to. It is downloaded
+    from the Allen Institute on first use (136 MB at 25 um) and kept in
+    *allen_atlas_path* as ``allen2011_nissl_<res>um.npy`` (8-bit).
+    """
+    if resolution not in ALLEN_2011_RESOLUTIONS:
+        raise ValueError(f'The Nissl volume is available at {ALLEN_2011_RESOLUTIONS} um, got {resolution}')
+    allen_atlas_path = str(allen_atlas_path)
+    os.makedirs(allen_atlas_path, exist_ok=True)
+    path = os.path.join(allen_atlas_path, f'allen2011_nissl_{resolution}um.npy')
+    if not os.path.exists(path):
+        nrrd_path = os.path.join(allen_atlas_path, f'allen2011_nissl_{resolution}.nrrd')
+        _download_file(_ALLEN_NISSL_URL.format(resolution=resolution), nrrd_path,
+                       f'2011 Allen Reference Atlas Nissl volume ({resolution} um)')
+        try:
+            volume = _read_nrrd(nrrd_path).astype(np.float32)
+            top = np.percentile(volume[::4, ::4, ::4], 99.9)
+            np.save(path, np.clip(volume / top * 255, 0, 255).astype(np.uint8))
+        finally:
+            os.remove(nrrd_path)
+    return np.load(path, mmap_mode='r')
+
+
 def _download_file(url, dest_path, filename):
     """Download a file with a simple progress indicator."""
     print(f"Downloading {filename} ...")
@@ -55,6 +152,9 @@ def get_atlas_files(atlas_type='allen', atlas_resolution=10):
             return 'annotation_volume_v2_20um_by_index.npy', 'UnifiedAtlas_Label_ontology_v2.csv'
         else:
             raise ValueError(f'Unsupported Allen atlas resolution: {atlas_resolution}. Supported: 10, 20 um.')
+    elif atlas_type.lower() == 'allen2011':
+        # 2011 Allen Reference Atlas: same structure ids as the CCFv3 tree
+        return f'allen2011_annotation_{atlas_resolution}um.npy', 'structure_tree_safe_2017.csv'
     else:
         return f'{atlas_type}_annotation_{atlas_resolution}um.npy', f'{atlas_type}_structure_tree.csv'
 
@@ -81,6 +181,8 @@ def load_atlas(allen_atlas_path, atlas_type='allen', atlas_resolution=10):
     annotation_file, structure_file = get_atlas_files(atlas_type, atlas_resolution)
     allen_atlas_path = str(allen_atlas_path)
     os.makedirs(allen_atlas_path, exist_ok=True)
+    if atlas_type.lower() == 'allen2011':
+        ensure_allen_2011_atlas(allen_atlas_path, atlas_resolution)
 
     for filename in (annotation_file, structure_file):
         filepath = os.path.join(allen_atlas_path, filename)

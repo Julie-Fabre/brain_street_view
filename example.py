@@ -42,3 +42,11 @@ matrix, fig = bsv.plot_connectivity_matrix(
     cmap='viridis',
     annotate=True,
     title='Visual Areas → Subcortical Targets')
+
+# 8. Gene expression (Allen ISH): Prox1, a marker of dentate gyrus granule cells
+expr = bsv.load_expression('Prox1')
+expr.plot_sections('DG-sg', slices=6)          # full-resolution ISH sections, granule cell layer outlined
+# (outlines are refined from the tissue if itk-elastix is installed: pip install itk-elastix;
+#  expect them to be accurate to roughly 50-100 um, see docs/gene_expression.md)
+expr.plot_slices('DG', slices=6, margin=500)   # the 200 um expression grid, same region
+expr.plot('DG')                                # grid masked to the region, like proj.plot

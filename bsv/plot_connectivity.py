@@ -115,11 +115,13 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
     ap_vals, _, ml_vals = np.where(structure_mask)
 
     if custom_slices:
-        custom_indices = [s * atlas_slice_spacing for s in custom_slices]
+        # ARA levels are in 100 um steps: convert to atlas voxels
+        level_to_atlas = 100 / atlas_slice_spacing
+        custom_indices = [s * level_to_atlas for s in custom_slices]
         chunks_region = []
         for ci in custom_indices:
-            chunks_region.append(ci - slice_averaging * atlas_slice_spacing)
-            chunks_region.append(ci + slice_averaging * atlas_slice_spacing)
+            chunks_region.append(ci - slice_averaging * level_to_atlas)
+            chunks_region.append(ci + slice_averaging * level_to_atlas)
         chunks_region = sorted(set(chunks_region))
         number_of_chunks = len(custom_slices)
     else:

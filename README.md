@@ -55,6 +55,8 @@ cd brain_street_view
 pip install -e .
 ```
 
+Optional: to refine the alignment of ISH sections to the atlas in `expr.plot_sections` (gene expression), also install elastix with `pip install itk-elastix` (or `pip install "brain-street-view[align]"`). Without it the Allen alignment is used. The refinement is approximate; see the [gene expression docs](docs/gene_expression.md) for its limitations.
+
 The Allen CCF atlas files (~2.4 GB) are downloaded automatically the first time a plotting function is called. They are saved to the `allen_atlas_path` you specify. You can also download them manually from [figshare](https://figshare.com/articles/dataset/Modified_Allen_CCF_2017_for_cortex-lab_allenCCF/25365829) and place them in your `allen_atlas_path`.
 
 #### MATLAB
@@ -107,6 +109,9 @@ bsv.threshold(proj, 'CP', 90)                  % keep the top 10% of pixels
 
 % one row per source region (or 'Groups', [1 1 2] to pool regions)
 bsv.plot(bsv.load({'VISp', 'VISl', 'VISam'}, 'Separate', true), 'CP')
+
+% gene expression (Allen ISH) on the same slices, one row per gene
+bsv.plotExpression(bsv.loadExpression({'Drd1', 'Drd2'}), 'CP')
 ```
 
 The step-by-step functions below give access to every option and are what the

@@ -1,0 +1,638 @@
+"""Full-resolution ISH section images from the Allen Mouse Brain Atlas.
+
+The 3D expression grids used by :func:`bsv.load_expression` are 200 um voxels.
+The tissue sections they were computed from are imaged at about 1 um per
+pixel, one section every 200 um. The functions here download those images
+around a region and draw the atlas outline on them. The alignment the Allen
+Institute computed for each section can be refined from the tissue itself
+(:func:`align_series`, then :func:`align_section`; needs the optional
+dependency ``itk-elastix``). The refinement brings outlines to within about
+60 um (median) of marker-gene labelling, but it is not exact: see the
+limitations in the gene expression page of the documentation.
+"""
+import os
+import json
+import tempfile
+import warnings
+
+import numpy as np
+import requests
+
+_API = 'http://api.brain-map.org'
+VIEWS = ('ish', 'expression')
+
+
+def fetch_section_metadata(experiment_id, save_location, reload=False):
+    """Get the section images of an ISH experiment and their alignment to the atlas.
+
+    Parameters
+    ----------
+    experiment_id : int
+        Allen ISH experiment ID.
+    save_location : str
+        Cache directory; saved to ``<save_location>/expression/<id>/sections.json``.
+    reload : bool
+        Query the API again even if cached.
+
+    Returns
+    -------
+    dict
+        ``'section_thickness'`` (um), ``'alignment3d'`` (volume to reference
+        affine, 12 numbers) and ``'images'``: one dict per section image with
+        ``id``, ``section_number``, ``width``, ``height`` (pixels),
+        ``resolution`` (um per pixel) and ``alignment2d`` (image to volume
+        affine, 6 numbers).
+    """
+    save_dir = os.path.join(save_location, 'expression', str(experiment_id))
+    path = os.path.join(save_dir, 'sections.json')
+    if os.path.exists(path) and not reload:
+        with open(path) as f:
+            return json.load(f)
+
+    criteria = (f'model::SectionDataSet,rma::criteria,[id$eq{experiment_id}],'
+                'rma::include,alignment3d,section_images(alignment2d)')
+    result = requests.get(f'{_API}/api/v2/data/query.json', params={'criteria': criteria}).json()
+    if not result.get('success') or not result.get('msg'):
+        raise RuntimeError(f'Allen API query for the sections of experiment {experiment_id} failed')
+    entry = result['msg'][0]
+    a3 = entry.get('alignment3d')
+    if not a3:
+        raise RuntimeError(f'Experiment {experiment_id} has no 3D alignment')
+    images = []
+    for image in entry.get('section_images', []):
+        a2 = image.get('alignment2d')
+        if image.get('failed') or not a2:
+            continue
+        images.append({'id': image['id'], 'section_number': image['section_number'],
+                       'width': image['width'], 'height': image['height'],
+                       'resolution': image['resolution'],
+                       'alignment2d': [a2[f'tsv_{k:02d}'] for k in range(6)]})
+    images.sort(key=lambda im: im['section_number'])
+    meta = {'experiment_id': experiment_id, 'section_thickness': entry['section_thickness'],
+            'alignment3d': [a3[f'tvr_{k:02d}'] for k in range(12)], 'images': images}
+    os.makedirs(save_dir, exist_ok=True)
+    with open(path, 'w') as f:
+        json.dump(meta, f)
+    return meta
+
+
+def image_to_reference(meta, image, x, y, alignment=None):
+    """Map pixel coordinates of a section image to atlas coordinates.
+
+    Without *alignment* this gives the same result as the Allen
+    ``image_to_reference`` service, computed locally. With the *alignment*
+    returned by :func:`align_section` (or ``{'series': align_series(...)}``),
+    the corrections are applied as well.
+
+    Parameters
+    ----------
+    meta : dict
+        From :func:`fetch_section_metadata`.
+    image : dict
+        One entry of ``meta['images']``.
+    x, y : array-like
+        Pixel coordinates in the full-resolution image.
+    alignment : dict, optional
+        From :func:`align_section`.
+
+    Returns
+    -------
+    numpy.ndarray
+        Atlas coordinates in um, shape ``x.shape + (3,)``: AP, DV, ML.
+    """
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    alignment = alignment or {}
+    if 'dx' in alignment:               # correction within the plane of the section
+        from scipy.ndimage import map_coordinates
+        scale = alignment['scale']
+        at = np.stack([y / scale - 0.5, x / scale - 0.5])
+        x = x + scale * map_coordinates(alignment['dx'].astype(float), at, order=1, mode='nearest')
+        y = y + scale * map_coordinates(alignment['dy'].astype(float), at, order=1, mode='nearest')
+    t = image['alignment2d']
+    volume = np.stack([t[0] * x + t[1] * y + t[4],
+                       t[2] * x + t[3] * y + t[5],
+                       np.full(x.shape, image['section_number'] * meta['section_thickness'])], axis=-1)
+    series = alignment.get('series')
+    if series is not None:              # correction of the whole series, in 3D
+        from scipy.ndimage import map_coordinates
+        at = [(volume[..., 2 - k] - series['origin'][2 - k]) / series['spacing'][2 - k] for k in range(3)]
+        volume = volume + np.stack([map_coordinates(series['field'][..., k], at, order=1, mode='nearest')
+                                    for k in range(3)], axis=-1)
+    a = np.asarray(meta['alignment3d'])
+    return volume @ a[:9].reshape(3, 3).T + a[9:]
+
+
+def fetch_section_image(image_id, save_dir, downsample=0, left=0, top=0, width=None, height=None,
+                        view='ish'):
+    """Download (part of) an ISH section image.
+
+    Parameters
+    ----------
+    image_id : int
+        Section image ID.
+    save_dir : str
+        Folder the JPEG is cached in.
+    downsample : int
+        Number of times the image is halved (0 = full resolution).
+    left, top, width, height : int
+        Region to download, in full-resolution pixels (default: whole image).
+    view : str
+        ``'ish'`` for the stained tissue, ``'expression'`` for the Allen
+        expression mask (detected expression, colour-coded by intensity).
+
+    Returns
+    -------
+    numpy.ndarray
+        RGB image.
+    """
+    import matplotlib.image as mpimg
+
+    if view not in VIEWS:
+        raise ValueError(f'view must be one of {VIEWS}, got {view!r}')
+    os.makedirs(save_dir, exist_ok=True)
+    name = f'{image_id}_{view}_d{downsample}'
+    params = {'downsample': downsample}
+    if width is not None and height is not None:
+        params.update(left=int(left), top=int(top), width=int(width), height=int(height))
+        name += f'_{int(left)}_{int(top)}_{int(width)}_{int(height)}'
+    if view == 'expression':
+        params['view'] = 'expression'
+    path = os.path.join(save_dir, name + '.jpg')
+    if not os.path.exists(path):
+        resp = requests.get(f'{_API}/api/v2/image_download/{image_id}', params=params)
+        resp.raise_for_status()
+        with open(path, 'wb') as f:
+            f.write(resp.content)
+    return mpimg.imread(path)
+
+
+_ALIGN_DOWNSAMPLE = 4        # sections are aligned at about 17 um per pixel
+_ALIGN_VERSION = 4
+_SERIES_DOWNSAMPLE = 5       # the series is stacked from images at about 33 um per pixel
+_SERIES_GRID_UM = 50         # in-plane grid of the stacked volume
+_SERIES_BSPLINE_UM = 1000    # spacing of the B-spline control points of the 3D correction
+_ALIGN_GRID_UM = 300         # spacing of the B-spline control points
+_ALIGN_BENDING_WEIGHT = 3.0  # stiffness (weight of the bending energy, lengths in mm)
+
+_ELASTIX_MISSING = ('Aligning ISH sections needs elastix, which is not installed. Install it with '
+                    '"pip install itk-elastix" (or "pip install brain-street-view[align]"), '
+                    'or pass align=False to use the Allen alignment as is.')
+
+
+def _elastix_displacement(fixed, moving, um_per_pixel, steps=('affine', 'bspline'), resolutions=4):
+    """Register *moving* to *fixed* with elastix and return the displacement.
+
+    *steps* are applied in turn: ``'translation'``, ``'rigid'``, ``'affine'``
+    or ``'bspline'`` (a stiff B-spline), each over *resolutions* pyramid
+    levels. Returns ``dx, dy`` in pixels: ``fixed[y, x]`` corresponds to
+    ``moving[y + dy, x + dx]``.
+    """
+    try:
+        import itk
+        itk.ElastixRegistrationMethod
+    except (ImportError, AttributeError) as err:
+        raise ImportError(_ELASTIX_MISSING) from err
+    from scipy.ndimage import gaussian_filter
+
+    mm = um_per_pixel / 1000.0          # lengths in mm, so that the bending weight has a sensible scale
+    images = []
+    for img in (fixed, moving):
+        img = itk.image_from_array(np.ascontiguousarray(gaussian_filter(img, 1.0), dtype=np.float32))
+        img.SetSpacing([mm, mm])
+        images.append(img)
+
+    common = {'NumberOfResolutions': [str(resolutions)], 'MaximumNumberOfIterations': ['400'],
+              'NumberOfSpatialSamples': ['4000'], 'NewSamplesEveryIteration': ['true'],
+              'ImageSampler': ['RandomCoordinate'], 'NumberOfHistogramBins': ['32'],
+              'AutomaticTransformInitialization': ['false'], 'WriteResultImage': ['false'],
+              'RandomSeed': ['1'], 'DefaultPixelValue': ['0']}
+    # mutual information: ISH staining and Nissl are different stains, so only the
+    # statistical dependence of their intensities can be relied on
+    metric = 'AdvancedMattesMutualInformation'
+    parameters = itk.ParameterObject.New()
+    for step in steps:
+        if step == 'bspline':
+            grid = _ALIGN_GRID_UM / 1000.0
+            pmap = parameters.GetDefaultParameterMap('bspline', resolutions, grid)
+            for key, value in common.items():
+                pmap[key] = value
+            pmap['FinalGridSpacingInPhysicalUnits'] = [str(grid)]
+            # the bending energy penalty keeps the deformation smooth where the tissue is
+            # uniform or torn, instead of letting it follow noise
+            pmap['Registration'] = ['MultiMetricMultiResolutionRegistration']
+            pmap['Metric'] = [metric, 'TransformBendingEnergyPenalty']
+            pmap['Metric0Weight'] = ['1']
+            pmap['Metric1Weight'] = [str(_ALIGN_BENDING_WEIGHT)]
+        else:
+            pmap = parameters.GetDefaultParameterMap(step, resolutions)
+            for key, value in common.items():
+                pmap[key] = value
+            pmap['Metric'] = [metric]
+        parameters.AddParameterMap(pmap)
+
+    with tempfile.TemporaryDirectory() as scratch:      # elastix writes its files here, not in the working directory
+        _, transform = itk.elastix_registration_method(images[0], images[1], parameter_object=parameters,
+                                                       log_to_console=False, output_directory=scratch)
+        field = itk.array_from_image(itk.transformix_deformation_field(
+            images[1], transform, output_directory=scratch))                               # (h, w, [x, y]) in mm
+    return (field[..., 0] / mm).astype(np.float32), (field[..., 1] / mm).astype(np.float32)
+
+
+def _section_pair(meta, image, save_dir, atlas_path, alignment=None):
+    """A section at the alignment resolution and the atlas Nissl plane it corresponds to.
+
+    Returns ``stain, tissue, atlas, um_per_pixel``; *atlas* is None when the
+    section lies outside the atlas volume.
+    """
+    from scipy.ndimage import map_coordinates
+    from .atlas_utils import load_allen_nissl
+
+    scale = 2 ** _ALIGN_DOWNSAMPLE
+    stain, tissue = _stain(fetch_section_image(image['id'], save_dir, _ALIGN_DOWNSAMPLE))
+    h, w = stain.shape
+    nissl = load_allen_nissl(atlas_path, 25)
+    gx, gy = np.meshgrid((np.arange(w) + 0.5) * scale, (np.arange(h) + 0.5) * scale)
+    ref = image_to_reference(meta, image, gx, gy, alignment)
+    lo = np.maximum(np.floor(ref.reshape(-1, 3).min(axis=0) / 25).astype(int) - 2, 0)
+    hi = np.minimum(np.ceil(ref.reshape(-1, 3).max(axis=0) / 25).astype(int) + 3, nissl.shape)
+    atlas = None
+    if np.all(hi - lo >= 2):
+        block = np.asarray(nissl[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], dtype=float)
+        coords = (ref / 25 - 0.5 - lo).reshape(-1, 3).T
+        atlas = map_coordinates(block, coords, order=1, mode='constant', cval=0).reshape(h, w)
+        if atlas.max() <= 0:
+            atlas = None
+    return stain, tissue, atlas, image['resolution'] * scale
+
+
+def _stain(picture):
+    """Darkness of an ISH image, with strong labelling capped so that it does not dominate."""
+    picture = picture.astype(float)
+    if picture.ndim == 3:
+        picture = picture[..., :3].min(axis=2)
+    stain = 255 - picture
+    tissue = stain > 8
+    if tissue.any():
+        stain = np.minimum(stain, np.percentile(stain[tissue], 97))
+    return stain, tissue
+
+
+def align_series(meta, save_location, atlas_path, reload=False):
+    """Correct the position of a whole ISH section series in the atlas, in 3D.
+
+    The Allen Institute stacked the sections of an experiment into a volume
+    and placed that volume in the atlas with one linear (affine) transform.
+    For some experiments this leaves sections several hundred um away from
+    their true level (front-back for a coronal series), which no correction
+    within the plane of a section can undo. Here the stacked volume is
+    registered in 3D to the Nissl volume of the 2011 Allen Reference Atlas
+    with elastix (affine, then a smooth B-spline deformation with control
+    points every 1 mm), using all the sections of the experiment together.
+
+    Parameters
+    ----------
+    meta : dict
+        From :func:`fetch_section_metadata`.
+    save_location : str
+        Cache directory.
+    atlas_path : str
+        Atlas folder (the Nissl volume is downloaded there on first use).
+    reload : bool
+        Recompute even if cached.
+
+    Returns
+    -------
+    dict
+        ``'field'``: displacement (z, y, x, 3) in um to add to a position in
+        the stacked volume (x, y, z components) before applying the Allen 3D
+        transform; ``'origin'`` and ``'spacing'`` (x, y, z) of its grid in um.
+    """
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    from .atlas_utils import load_allen_nissl
+
+    save_dir = os.path.join(save_location, 'expression', str(meta['experiment_id']), 'sections')
+    path = os.path.join(save_dir, f'series_alignment_v{_ALIGN_VERSION}.npz')
+    if os.path.exists(path) and not reload:
+        with np.load(path) as f:
+            return {'field': f['field'], 'origin': f['origin'], 'spacing': f['spacing']}
+    try:
+        import itk
+        itk.ElastixRegistrationMethod
+    except (ImportError, AttributeError) as err:
+        raise ImportError(_ELASTIX_MISSING) from err
+
+    images = sorted(meta['images'], key=lambda im: im['section_number'])
+    z_of = np.array([im['section_number'] * meta['section_thickness'] for im in images])
+    dz = float(np.median(np.diff(z_of))) if len(images) > 1 else float(meta['section_thickness'])
+    corners = []
+    for im in images:
+        t = im['alignment2d']
+        cx = np.array([0, im['width'], 0, im['width']])
+        cy = np.array([0, 0, im['height'], im['height']])
+        corners.append(np.c_[t[0] * cx + t[1] * cy + t[4], t[2] * cx + t[3] * cy + t[5]])
+    corners = np.vstack(corners)
+    gx = np.arange(corners[:, 0].min(), corners[:, 0].max(), _SERIES_GRID_UM)
+    gy = np.arange(corners[:, 1].min(), corners[:, 1].max(), _SERIES_GRID_UM)
+    gz = np.arange(z_of.min(), z_of.max() + dz / 2, dz)
+    vx, vy = np.meshgrid(gx, gy)
+
+    # the sections, stacked with the Allen 2D transforms (nearest section where one is missing)
+    scale = 2 ** _SERIES_DOWNSAMPLE
+    fixed = np.zeros((len(gz), len(gy), len(gx)), dtype=np.float32)
+    planes = {}
+    for k, z in enumerate(gz):
+        nearest = int(np.argmin(np.abs(z_of - z)))
+        if nearest not in planes:
+            im = images[nearest]
+            stain, _ = _stain(fetch_section_image(im['id'], save_dir, _SERIES_DOWNSAMPLE))
+            stain = gaussian_filter(stain, _SERIES_GRID_UM / (im['resolution'] * scale) / 2)
+            t = im['alignment2d']
+            inv = np.linalg.inv(np.array([[t[0], t[1]], [t[2], t[3]]]))
+            px = inv[0, 0] * (vx - t[4]) + inv[0, 1] * (vy - t[5])
+            py = inv[1, 0] * (vx - t[4]) + inv[1, 1] * (vy - t[5])
+            planes[nearest] = map_coordinates(stain, [py / scale - 0.5, px / scale - 0.5], order=1,
+                                              mode='constant', cval=0)
+        fixed[k] = planes[nearest]
+
+    # the atlas Nissl volume on the same grid, through the Allen 3D transform
+    nissl = np.asarray(load_allen_nissl(atlas_path, 25))
+    a = np.asarray(meta['alignment3d'])
+    zz, yy, xx = np.meshgrid(gz, gy, gx, indexing='ij')
+    ref = np.stack([xx, yy, zz], axis=-1) @ a[:9].reshape(3, 3).T + a[9:]
+    moving = map_coordinates(nissl, (ref / 25 - 0.5).reshape(-1, 3).T, order=1, mode='constant',
+                             cval=0).reshape(fixed.shape).astype(np.float32)
+
+    step = 4                                   # the field is smooth: keep it every 200 um in the plane
+    spacing = np.array([_SERIES_GRID_UM * step, _SERIES_GRID_UM * step, dz])
+    origin = np.array([gx[0], gy[0], gz[0]])
+    field = np.zeros((len(gz), len(gy[::step]), len(gx[::step]), 3), dtype=np.float32)
+    if moving.max() > 0 and fixed.max() > 0 and len(gz) >= 4:
+        mm = [_SERIES_GRID_UM / 1000.0, _SERIES_GRID_UM / 1000.0, dz / 1000.0]
+        itk_images = []
+        for volume in (fixed, moving):
+            volume = itk.image_from_array(np.ascontiguousarray(volume))
+            volume.SetSpacing(mm)
+            itk_images.append(volume)
+        common = {'NumberOfResolutions': ['3'], 'MaximumNumberOfIterations': ['500'],
+                  'NumberOfSpatialSamples': ['8000'], 'NewSamplesEveryIteration': ['true'],
+                  'ImageSampler': ['RandomCoordinate'], 'NumberOfHistogramBins': ['32'],
+                  'AutomaticTransformInitialization': ['false'], 'WriteResultImage': ['false'],
+                  'RandomSeed': ['1'],
+                  # sections are far apart: only reduce the resolution within their plane
+                  'ImagePyramidSchedule': ['4', '4', '1', '2', '2', '1', '1', '1', '1']}
+        metric = 'AdvancedMattesMutualInformation'
+        parameters = itk.ParameterObject.New()
+        affine = parameters.GetDefaultParameterMap('affine', 3)
+        for key, value in common.items():
+            affine[key] = value
+        affine['Metric'] = [metric]
+        parameters.AddParameterMap(affine)
+        grid = _SERIES_BSPLINE_UM / 1000.0
+        bspline = parameters.GetDefaultParameterMap('bspline', 3, grid)
+        for key, value in common.items():
+            bspline[key] = value
+        bspline['FinalGridSpacingInPhysicalUnits'] = [str(grid)]
+        bspline['Registration'] = ['MultiMetricMultiResolutionRegistration']
+        bspline['Metric'] = [metric, 'TransformBendingEnergyPenalty']
+        bspline['Metric0Weight'] = ['1']
+        bspline['Metric1Weight'] = [str(_ALIGN_BENDING_WEIGHT)]
+        parameters.AddParameterMap(bspline)
+        try:
+            with tempfile.TemporaryDirectory() as scratch:      # elastix writes its files here
+                _, transform = itk.elastix_registration_method(itk_images[0], itk_images[1],
+                                                               parameter_object=parameters, log_to_console=False,
+                                                               output_directory=scratch)
+                full = itk.array_from_image(itk.transformix_deformation_field(itk_images[1], transform,
+                                                                              output_directory=scratch))
+            field = (full[:, ::step, ::step] * 1000.0).astype(np.float32)        # mm -> um
+        except Exception as err:        # elastix found no solution: keep the Allen placement
+            warnings.warn(f'Could not align the section series of experiment {meta["experiment_id"]} '
+                          f'({err}); using the Allen placement for it.')
+    os.makedirs(save_dir, exist_ok=True)
+    np.savez_compressed(path, field=field, origin=origin, spacing=spacing)
+    return {'field': field, 'origin': origin, 'spacing': spacing}
+
+
+def align_section(meta, image, save_location, atlas_path, reload=False):
+    """Refine the alignment of one ISH section to the atlas, from the tissue itself.
+
+    Two steps. First the whole series the section belongs to is placed in the
+    atlas in 3D (:func:`align_series`), which corrects the level the section
+    is at. Then the section itself is refined within its plane: the Allen
+    alignment of a section is a linear (affine) transform and is
+    typically 100-200 um off locally. For this the section is registered to the
+    Nissl volume of the 2011 Allen Reference Atlas (the volume the ISH data
+    were registered to), resampled on the plane of the section, with
+    `elastix <https://elastix.dev>`_: an affine step, then a B-spline
+    deformation (control points every 300 um) driven by mutual information
+    and kept smooth by a bending energy penalty. Only the appearance of the
+    tissue is used, never the atlas region the gene is expected in, and strong
+    labelling is capped so that it does not drive the result.
+
+    Needs the optional dependency ``itk-elastix``.
+
+    This is a refinement, not a guarantee: on marker genes the outlines end
+    up about 60 um (median) from the labelled cells instead of 170-200 um,
+    but individual sections can remain 100-300 um off, mostly in the
+    brainstem, and roughly one section in ten scores worse than with the
+    Allen alignment. See the gene expression page of the documentation.
+
+    Parameters
+    ----------
+    meta, image : dict
+        From :func:`fetch_section_metadata`.
+    save_location : str
+        Cache directory.
+    atlas_path : str
+        Atlas folder (the Nissl volume is downloaded there on first use).
+    reload : bool
+        Recompute even if cached.
+
+    Returns
+    -------
+    dict
+        ``'dx'``, ``'dy'``: displacement, in pixels of the downsampled image,
+        to add to a pixel position before applying the Allen transform;
+        ``'scale'``: full-resolution pixels per pixel of the displacement field;
+        ``'series'``: the 3D correction of the series, from :func:`align_series`.
+        Pass the whole dictionary to :func:`image_to_reference`.
+    """
+    save_dir = os.path.join(save_location, 'expression', str(meta['experiment_id']), 'sections')
+    path = os.path.join(save_dir, f'{image["id"]}_alignment_v{_ALIGN_VERSION}.npz')
+    scale = 2 ** _ALIGN_DOWNSAMPLE
+    um = image['resolution'] * scale
+    series = align_series(meta, save_location, atlas_path, reload)
+
+    if os.path.exists(path) and not reload:
+        with np.load(path) as f:
+            return {'dx': f['dx'], 'dy': f['dy'], 'scale': float(scale), 'series': series}
+
+    stain, tissue, atlas, um = _section_pair(meta, image, save_dir, atlas_path, {'series': series})
+    dy = dx = np.zeros(stain.shape, dtype=np.float32)
+    if atlas is not None and tissue.any():
+        try:
+            dx, dy = _elastix_displacement(stain, atlas, um)
+        except ImportError:
+            raise
+        except Exception as err:        # elastix found no solution: keep the Allen alignment
+            warnings.warn(f'Could not align section image {image["id"]} ({err}); '
+                          'using the Allen alignment for it.')
+    os.makedirs(save_dir, exist_ok=True)
+    np.savez_compressed(path, dx=dx, dy=dy, scale=scale)
+    return {'dx': dx, 'dy': dy, 'scale': float(scale), 'series': series}
+
+
+def _region_fraction_per_section(meta, av, atlas_resolution, region_idx, step_um=100, alignment=None):
+    """For each section image, which pixels (on a coarse lattice) fall in the regions, per hemisphere."""
+    midline = av.shape[2] * atlas_resolution / 2
+    all_idx = np.concatenate(region_idx)
+    out = []
+    for image in meta['images']:
+        step = step_um / image['resolution']
+        xs = np.arange(step / 2, image['width'], step)
+        ys = np.arange(step / 2, image['height'], step)
+        gx, gy = np.meshgrid(xs, ys)
+        ref = image_to_reference(meta, image, gx, gy, alignment)
+        vox = np.floor(ref / atlas_resolution).astype(int)
+        inside = np.all((vox >= 0) & (vox < np.array(av.shape)), axis=-1)
+        label = np.zeros(gx.shape, dtype=av.dtype)
+        label[inside] = av[vox[inside, 0], vox[inside, 1], vox[inside, 2]]
+        in_region = np.isin(label, all_idx)
+        out.append({'x': gx, 'y': gy, 'in_region': in_region, 'first_side': ref[..., 2] < midline,
+                    'ap': float(ref[..., 0].mean())})
+    return out
+
+
+def plot_expression_sections(expr, regions, slices=6, margin=500, resolution=4, view='ish', align=True):
+    """Plot full-resolution ISH section images through one or more regions.
+
+    See :meth:`bsv.Expression.plot_sections`.
+    """
+    import matplotlib.pyplot as plt
+    from .atlas_utils import load_atlas, find_structure_indices, get_structure_color
+
+    if view not in VIEWS:
+        raise ValueError(f'view must be one of {VIEWS}, got {view!r}')
+    regions = [regions] if isinstance(regions, str) else list(regions)
+    av, st = load_atlas(expr.atlas_path, expr.atlas_type, expr.atlas_resolution)
+    res = expr.atlas_resolution
+
+    region_idx, region_color = [], []
+    for region in regions:
+        idx = find_structure_indices(st, region)
+        if not idx:
+            raise ValueError(f'No atlas structure found for region {region!r}')
+        region_idx.append(np.asarray(idx))
+        region_color.append(get_structure_color(st, idx[0]))
+    if any(np.abs(a - b).max() < 0.15 for i, a in enumerate(region_color) for b in region_color[i + 1:]):
+        palette = [(0.84, 0.15, 0.16), (0.12, 0.47, 0.71), (0.17, 0.63, 0.17), (1.0, 0.5, 0.05)]
+        region_color = [palette[k % len(palette)] for k in range(len(regions))]
+
+    rows = []   # one per gene: list of panels
+    for gene in expr.genes:
+        candidates = [e for e in expr.experiments if e['gene'] == gene]
+        experiment = next((e for e in candidates if e['plane'] == 'coronal'), candidates[0])
+        meta = fetch_section_metadata(experiment['id'], expr.cache_path)
+        save_dir = os.path.join(expr.cache_path, 'expression', str(experiment['id']), 'sections')
+        series = None
+        if align:       # which sections cross the regions depends on where the series really is
+            try:
+                series = {'series': align_series(meta, expr.cache_path, expr.atlas_path)}
+            except ImportError as err:
+                warnings.warn(f'{err} Drawing outlines with the Allen alignment.')
+                align = False
+        coarse = _region_fraction_per_section(meta, av, res, region_idx, alignment=series)
+        # one hemisphere: the one with more of the regions in this experiment
+        first = sum((c['in_region'] & c['first_side']).sum() for c in coarse)
+        second = sum((c['in_region'] & ~c['first_side']).sum() for c in coarse)
+        for c in coarse:
+            c['mask'] = c['in_region'] & (c['first_side'] if first >= second else ~c['first_side'])
+        hits = [k for k, c in enumerate(coarse) if c['mask'].any()]
+        if not hits:
+            raise ValueError(f'No section of experiment {experiment["id"]} ({gene}) crosses {regions}')
+        if len(hits) > slices:
+            hits = [hits[k] for k in np.floor(np.linspace(0, len(hits) - 1, slices) + 0.5).astype(int)]
+
+        # same field of view (in um) for every section of this gene
+        boxes = []
+        for k in hits:
+            c, image = coarse[k], meta['images'][k]
+            x, y = c['x'][c['mask']], c['y'][c['mask']]
+            boxes.append((x.min(), x.max(), y.min(), y.max(), image['resolution']))
+        width_um = max((b[1] - b[0]) * b[4] for b in boxes) + 2 * margin + 100
+        height_um = max((b[3] - b[2]) * b[4] for b in boxes) + 2 * margin + 100
+
+        panels = []
+        for k, box in zip(hits, boxes):
+            image = meta['images'][k]
+            px = image['resolution']
+            downsample = int(max(0, np.floor(np.log2(max(resolution / px, 1)) + 0.5)))
+            scale = 2 ** downsample
+            w = int(min(width_um / px, image['width']))
+            h = int(min(height_um / px, image['height']))
+            left = int(np.clip((box[0] + box[1]) / 2 - w / 2, 0, image['width'] - w))
+            top = int(np.clip((box[2] + box[3]) / 2 - h / 2, 0, image['height'] - h))
+            picture = fetch_section_image(image['id'], save_dir, downsample, left, top, w, h, view)
+
+            # atlas labels on a lattice at the atlas resolution, for the outlines
+            step = res / px
+            gx, gy = np.meshgrid(np.arange(left + step / 2, left + w, step),
+                                 np.arange(top + step / 2, top + h, step))
+            alignment = None
+            if align:
+                try:
+                    alignment = align_section(meta, image, expr.cache_path, expr.atlas_path)
+                except ImportError as err:
+                    warnings.warn(f'{err} Drawing outlines with the Allen alignment.')
+                    align = False
+            ref = image_to_reference(meta, image, gx, gy, alignment)
+            vox = np.floor(ref / res).astype(int)
+            inside = np.all((vox >= 0) & (vox < np.array(av.shape)), axis=-1)
+            label = np.zeros(gx.shape, dtype=av.dtype)
+            label[inside] = av[vox[inside, 0], vox[inside, 1], vox[inside, 2]]
+            panels.append({'image': picture, 'image_id': image['id'],
+                           'section_number': image['section_number'],
+                           'experiment_id': experiment['id'], 'gene': gene,
+                           'ap_um': float(ref[..., 0].mean()), 'um_per_pixel': px * scale,
+                           'left': left, 'top': top, 'label': label,
+                           'label_x': (gx[0] - left) / scale, 'label_y': (gy[:, 0] - top) / scale})
+        rows.append(sorted(panels, key=lambda p: p['ap_um']))   # anterior to posterior
+
+    n_cols = max(len(r) for r in rows)
+    fig, axes = plt.subplots(len(rows), n_cols, figsize=(3 * n_cols, 3 * len(rows) + 0.3), squeeze=False)
+    fig.patch.set_facecolor('white')
+    for i_row, panels in enumerate(rows):
+        for i_col in range(n_cols):
+            ax = axes[i_row, i_col]
+            ax.axis('off')
+            if i_col >= len(panels):
+                continue
+            p = panels[i_col]
+            ax.imshow(p['image'])
+            for idx, color in zip(region_idx, region_color):
+                mask = np.isin(p['label'], idx)
+                if mask.any():
+                    ax.contour(p['label_x'], p['label_y'], mask, levels=[0.5], colors=[color], linewidths=1.5)
+            ax.set_xlim(0, p['image'].shape[1])
+            ax.set_ylim(p['image'].shape[0], 0)
+            prefix = 'ARA level: ' if i_col == 0 else ''
+            ax.set_title(f'{prefix}{p["ap_um"] / 100:.0f}', fontsize=12)
+            if i_col == 0:
+                ax.text(-0.05, 0.5, p['gene'], transform=ax.transAxes, fontweight='bold',
+                        fontsize=16, ha='right', va='center', rotation=90)
+                bar_um = 500 if p['image'].shape[1] * p['um_per_pixel'] < 4000 else 1000
+                bar = bar_um / p['um_per_pixel']
+                x0, y0 = p['image'].shape[1] * 0.05, p['image'].shape[0] * 0.95
+                bar_color = 'white' if view == 'expression' else 'black'   # the mask has a black background
+                ax.plot([x0, x0 + bar], [y0, y0], color=bar_color, linewidth=2.5)
+                ax.text(x0 + bar / 2, y0 - p['image'].shape[0] * 0.02, f'{bar_um / 1000:g} mm',
+                        ha='center', va='bottom', fontsize=10, color=bar_color)
+    for k, (region, color) in enumerate(zip(regions, region_color)):
+        fig.text(0.99, 0.02 + 0.05 * (len(regions) - 1 - k), region, color=color,
+                 fontweight='bold', fontsize=14, ha='right', va='bottom')
+    plt.tight_layout()
+    plt.show(block=False)
+    for panels in rows:
+        for p in panels:
+            del p['label'], p['label_x'], p['label_y']
+    return rows

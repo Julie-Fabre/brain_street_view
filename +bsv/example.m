@@ -54,3 +54,9 @@ end
     'metric', 'mean', ...
     'annotate', true, ...
     'title', 'Visual Areas to Subcortical Targets');
+
+%% 7. Gene expression (Allen ISH)
+% Prox1, a marker of dentate gyrus granule cells
+expr = bsv.loadExpression('Prox1');
+bsv.plotExpressionSlices(expr, 'DG', 'Slices', 6, 'Margin', 500)   % the 200 um expression grid
+bsv.plotExpression(expr, 'DG')                                     % grid masked to the region, like bsv.plot
