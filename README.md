@@ -19,10 +19,16 @@ Available in both **MATLAB** and **Python**. **[Documentation](https://brain-str
 *Scroll through the brain to see projections into a target region from several source areas at once, each in its own colour ([interactive slice viewer](https://brain-street-view.readthedocs.io/en/latest/interactive_viewer.html)).*
 
 <p align="center">
-  <img src="./images/docs/expression_scroll.gif" width="80%" alt="Scrolling front to back through the brain, showing where three genes are expressed (Prox1, Rgs9, Slc17a6), each in its own colour on the atlas outlines, from Allen ISH tissue sections">
+  <img src="./images/docs/expression_signal_scroll.gif" width="80%" alt="Scrolling front to back through the brain, showing where three genes are expressed (Prox1, Rgs9, Slc17a6), each in its own colour on the atlas outlines, from Allen ISH tissue sections">
 </p>
 
 *Scroll through the brain to see where genes are expressed (Allen ISH), each gene in its own colour ([gene expression](https://brain-street-view.readthedocs.io/en/latest/gene_expression.html)).*
+
+<p align="center">
+  <img src="./images/docs/expression_tissue_scroll.gif" width="100%" alt="Scrolling front to back through the Allen ISH tissue sections of three genes (Prox1, Rgs9, Slc17a6) side by side, warped into the atlas frame, with atlas boundaries drawn on the tissue and the dentate gyrus granule layer and caudate putamen outlined in colour">
+</p>
+
+*Or scroll through the stained tissue sections themselves, one panel per gene, with the atlas drawn on top (`view='ish'`).*
 
 ### 🏁 Quick start
 
@@ -104,6 +110,7 @@ expr = bsv.load_expression(['Drd1', 'Drd2'])
 expr.plot('CP')                                # 200 um expression grid on the same slices, one row per gene
 expr.plot_sections('CP')                       # the ISH tissue sections at full resolution, region outlined
 expr.plot_interactive('CP')                    # scroll through the brain, one colour per gene (Jupyter)
+expr.plot_interactive('CP', view='ish')        # same, showing the stained tissue itself, one panel per gene
 ```
 
 **MATLAB**

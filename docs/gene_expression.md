@@ -207,7 +207,7 @@ through the brain, one tissue section at a time (sections are 200 µm apart).
 By default it shows the expression detected in each section, one colour per
 gene, on the atlas outlines.
 
-```{image} ../images/docs/expression_scroll.gif
+```{image} ../images/docs/expression_signal_scroll.gif
 :width: 100%
 ```
 *Scrolling through the expression of Prox1 (dentate gyrus), Rgs9 (striatum) and Slc17a6 (thalamus and other glutamatergic nuclei), from their ISH sections.*
@@ -248,6 +248,15 @@ seconds) and then cached; the same
 the atlas with that alignment, so where the alignment is off the signal is
 displaced by the same amount; the view is meant for browsing, not for
 measuring.
+
+With `view='ish'` the navigator shows the stained tissue itself instead, one
+panel per gene, with the atlas drawn on it and the regions you name outlined in
+colour:
+
+```{image} ../images/docs/expression_tissue_scroll.gif
+:width: 100%
+```
+*The same three genes with `expr.plot_interactive(['DG-sg', 'CP'], view='ish')`: the dentate gyrus granule layer and the caudate putamen are outlined.*
 
 For a single section as a static figure pass `static_ap` (an ARA level, in
 100 µm units) and optionally `save_path`; for an animation through all sections
