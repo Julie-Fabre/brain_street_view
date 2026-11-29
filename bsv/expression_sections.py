@@ -530,8 +530,7 @@ def plot_expression_sections(expr, regions, slices=6, margin=500, resolution=4, 
 
     rows = []   # one per gene: list of panels
     for gene in expr.genes:
-        candidates = [e for e in expr.experiments if e['gene'] == gene]
-        experiment = next((e for e in candidates if e['plane'] == 'coronal'), candidates[0])
+        experiment = _experiment_for_gene(expr, gene)
         meta = fetch_section_metadata(experiment['id'], expr.cache_path)
         save_dir = os.path.join(expr.cache_path, 'expression', str(experiment['id']), 'sections')
         series = None
@@ -636,3 +635,176 @@ def plot_expression_sections(expr, regions, slices=6, margin=500, resolution=4, 
         for p in panels:
             del p['label'], p['label_x'], p['label_y']
     return rows
+
+
+def _experiment_for_gene(expr, gene):
+    """The experiment shown for a gene: a coronal one when there is one."""
+    candidates = [e for e in expr.experiments if e['gene'] == gene]
+    return next((e for e in candidates if e['plane'] == 'coronal'), candidates[0])
+
+
+def plot_expression_interactive(expr, regions=None, resolution=16, view='ish', align=True, boundaries=True,
+                                static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4,
+                                gif_width=900):
+    """Scroll through the ISH sections of one or more genes, with the atlas drawn on them.
+
+    See :meth:`bsv.Expression.plot_interactive`.
+    """
+    import matplotlib.pyplot as plt
+    from .atlas_utils import load_atlas, find_structure_indices, get_structure_color
+
+    if view not in VIEWS:
+        raise ValueError(f'view must be one of {VIEWS}, got {view!r}')
+    regions = [] if regions is None else [regions] if isinstance(regions, str) else list(regions)
+    av, st = load_atlas(expr.atlas_path, expr.atlas_type, expr.atlas_resolution)
+    res = expr.atlas_resolution
+    region_idx, region_color = [], []
+    for region in regions:
+        idx = find_structure_indices(st, region)
+        if not idx:
+            raise ValueError(f'No atlas structure found for region {region!r}')
+        region_idx.append(np.asarray(idx))
+        region_color.append(get_structure_color(st, idx[0]))
+    if any(np.abs(a - b).max() < 0.15 for i, a in enumerate(region_color) for b in region_color[i + 1:]):
+        palette = [(0.84, 0.15, 0.16), (0.12, 0.47, 0.71), (0.17, 0.63, 0.17), (1.0, 0.5, 0.05)]
+        region_color = [palette[k % len(palette)] for k in range(len(regions))]
+
+    # the sections of each gene, front to back
+    series_of = []
+    for gene in expr.genes:
+        experiment = _experiment_for_gene(expr, gene)
+        meta = fetch_section_metadata(experiment['id'], expr.cache_path)
+        series = None
+        if align:
+            try:
+                series = {'series': align_series(meta, expr.cache_path, expr.atlas_path)}
+            except ImportError as err:
+                warnings.warn(f'{err} Drawing the atlas with the Allen alignment.')
+                align = False
+        level = []
+        for image in meta['images']:
+            centre = image_to_reference(meta, image, np.array([image['width'] / 2]),
+                                        np.array([image['height'] / 2]), series)
+            level.append(float(centre[0, 0]))
+        order = np.argsort(level)
+        series_of.append({'gene': gene, 'experiment': experiment, 'meta': meta,
+                          'images': [meta['images'][k] for k in order], 'ap': np.array(level)[order]})
+    ap_axis = series_of[0]['ap']          # the slider follows the sections of the first gene
+
+    panels = {}
+
+    def _panel(i_gene, i_section):
+        key = (i_gene, i_section)
+        if key in panels:
+            return panels[key]
+        entry = series_of[i_gene]
+        meta, image = entry['meta'], entry['images'][i_section]
+        px = image['resolution']
+        downsample = int(max(0, np.floor(np.log2(max(resolution / px, 1)) + 0.5)))
+        scale = 2 ** downsample
+        save_dir = os.path.join(expr.cache_path, 'expression', str(meta['experiment_id']), 'sections')
+        picture = fetch_section_image(image['id'], save_dir, downsample, view=view)
+        alignment = align_section(meta, image, expr.cache_path, expr.atlas_path) if align else None
+        step = scale                                     # atlas label of every pixel shown, for the outlines
+        gx, gy = np.meshgrid(np.arange(step / 2, image['width'], step), np.arange(step / 2, image['height'], step))
+        ref = image_to_reference(meta, image, gx, gy, alignment)
+        vox = np.floor(ref / res).astype(int)
+        inside = np.all((vox >= 0) & (vox < np.array(av.shape)), axis=-1)
+        label = np.ones(gx.shape, dtype=av.dtype)        # 1: outside the brain
+        label[inside] = av[vox[inside, 0], vox[inside, 1], vox[inside, 2]]
+        edge = np.zeros(label.shape, dtype=bool)         # where neighbouring pixels differ
+        edge[:, 1:] |= label[:, 1:] != label[:, :-1]
+        edge[1:, :] |= label[1:, :] != label[:-1, :]
+        panels[key] = {'image': picture, 'label': label, 'edge': edge, 'x': gx[0] / scale, 'y': gy[:, 0] / scale,
+                       'ap_um': float(ref[..., 0].mean()), 'um_per_pixel': px * scale,
+                       'image_id': image['id'], 'section_number': image['section_number']}
+        return panels[key]
+
+    line = (1.0, 1.0, 1.0) if view == 'expression' else (0.1, 0.2, 0.45)   # the mask has a black background
+
+    def _draw(i_section):
+        n = len(series_of)
+        fig, axes = plt.subplots(1, n, figsize=(5.2 * n, 4.4), squeeze=False)
+        fig.patch.set_facecolor('white')
+        for i_gene, entry in enumerate(series_of):
+            ax = axes[0, i_gene]
+            ax.axis('off')
+            nearest = int(np.argmin(np.abs(entry['ap'] - ap_axis[i_section])))
+            p = _panel(i_gene, nearest)
+            ax.imshow(p['image'])
+            extent = (p['x'][0], p['x'][-1], p['y'][-1], p['y'][0])
+            if boundaries:
+                overlay = np.zeros(p['edge'].shape + (4,))
+                overlay[..., :3] = line
+                overlay[..., 3] = 0.3 * p['edge']
+                ax.imshow(overlay, extent=extent, interpolation='nearest')
+            for idx, color in zip(region_idx, region_color):
+                mask = np.isin(p['label'], idx)
+                if mask.any():
+                    ax.contour(p['x'], p['y'], mask, levels=[0.5], colors=[color], linewidths=1.6)
+            ax.set_xlim(0, p['image'].shape[1])
+            ax.set_ylim(p['image'].shape[0], 0)
+            ax.set_title(f'{entry["gene"]}      ARA level {p["ap_um"] / 100:.0f}', fontsize=12)
+            if i_gene == 0:
+                bar = 1000 / p['um_per_pixel']
+                x0, y0 = p['image'].shape[1] * 0.04, p['image'].shape[0] * 0.96
+                bar_color = 'white' if view == 'expression' else 'black'
+                ax.plot([x0, x0 + bar], [y0, y0], color=bar_color, linewidth=2.5)
+                ax.text(x0 + bar / 2, y0 - p['image'].shape[0] * 0.015, '1 mm', ha='center', va='bottom',
+                        fontsize=9, color=bar_color)
+        for k, (region, color) in enumerate(zip(regions, region_color)):
+            fig.text(0.995, 0.02 + 0.06 * (len(regions) - 1 - k), region, color=color, fontweight='bold',
+                     fontsize=12, ha='right', va='bottom')
+        plt.tight_layout()
+        return fig
+
+    # ------------------------------------- animated GIF (scroll through the brain)
+    if save_gif is not None:
+        try:
+            from PIL import Image
+        except ImportError as exc:
+            raise ImportError('Saving a GIF requires Pillow (pip install pillow).') from exc
+        frames = []
+        for i_section in range(0, len(ap_axis), max(1, int(gif_step))):
+            fig = _draw(i_section)
+            fig.canvas.draw()
+            w, h = fig.canvas.get_width_height()
+            rgba = np.frombuffer(fig.canvas.buffer_rgba(), dtype=np.uint8).reshape(h, w, 4)
+            img = Image.fromarray(rgba[:, :, :3].copy())
+            if gif_width and img.width > gif_width:
+                img = img.resize((int(gif_width), round(img.height * gif_width / img.width)))
+            frames.append(img.convert('P', palette=Image.ADAPTIVE, colors=128))
+            plt.close(fig)
+        if frames:
+            frames[0].save(save_gif, save_all=True, append_images=frames[1:],
+                           duration=int(1000 / max(gif_fps, 1)), loop=0, optimize=True)
+            print(f'Saved GIF: {save_gif} ({len(frames)} frames)')
+        return
+
+    # ------------------------------------- static render (docs / headless use)
+    if static_ap is not None:
+        fig = _draw(int(np.argmin(np.abs(ap_axis - static_ap * 100.0))))
+        if save_path:
+            fig.savefig(save_path, facecolor='white', bbox_inches='tight', dpi=150)
+            print(f'Saved: {save_path}')
+        plt.show(block=False)
+        return
+
+    # --------------------------------------------------------- widget assembly
+    import ipywidgets as widgets
+    from IPython.display import display, clear_output
+
+    out = widgets.Output()
+    slider = widgets.IntSlider(min=0, max=len(ap_axis) - 1, value=len(ap_axis) // 2,
+                               description='Section (front to back)', continuous_update=False,
+                               style={'description_width': 'initial'}, layout=widgets.Layout(width='520px'))
+
+    def _show(_change=None):
+        with out:
+            clear_output(wait=True)
+            _draw(slider.value)
+            plt.show()
+
+    slider.observe(_show, names='value')
+    display(widgets.VBox([slider, out]))
+    _show()

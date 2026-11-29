@@ -230,6 +230,21 @@ def test_plot_sections_live(atlas_path, save_location):
     assert rows[0][0]['image'].ndim == 3 and rows[0][0]['ap_um'] < rows[0][1]['ap_um']
 
 
+@pytest.mark.network
+@pytest.mark.atlas
+def test_plot_interactive_static(atlas_path, save_location, tmp_path):
+    """The section navigator draws one static frame and saves it."""
+    import matplotlib
+    matplotlib.use('Agg')
+    expr = bsv.load_expression('Prox1', plane='coronal', atlas=atlas_path, cache=save_location,
+                               outlines='ccfv3')
+    out = tmp_path / 'frame.png'
+    expr.plot_interactive('DG', resolution=32, align=False, static_ap=75, save_path=str(out))
+    assert out.exists() and out.stat().st_size > 10000
+    with pytest.raises(ValueError):
+        expr.plot_interactive('not_a_region', align=False, static_ap=75)
+
+
 def test_align_section_recovers_a_known_shift(tmp_path, monkeypatch):
     """A section that is the atlas Nissl plane shifted by 3 pixels is registered back."""
     pytest.importorskip('itk', reason='needs the optional dependency itk-elastix')

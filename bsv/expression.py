@@ -476,6 +476,45 @@ class Expression:
         return plot_expression_sections(self, regions, slices, margin, resolution, view, align)
 
 
+    def plot_interactive(self, regions=None, resolution=16, view='ish', align=True, boundaries=True,
+                         static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4, gif_width=900):
+        """Scroll through the brain, section by section, with the atlas drawn on the ISH images.
+
+        Opens a slider in Jupyter. Each gene is one panel showing a whole
+        tissue section (one experiment per gene, a coronal one when there is
+        one); the slider moves front to back through the sections of the
+        first gene and the other genes show their nearest section. Sections
+        are 200 um apart.
+
+        Parameters
+        ----------
+        regions : str or list of str, optional
+            Region acronym(s) to outline in colour.
+        resolution : float
+            Target pixel size in um (16 by default: a whole section is then
+            about 700 pixels wide).
+        view : str
+            ``'ish'`` (default) for the stained tissue, or ``'expression'``
+            for the Allen expression mask.
+        align : bool
+            Refine the Allen alignment before drawing the atlas, as in
+            :meth:`plot_sections` (needs the optional dependency
+            ``itk-elastix``; each section takes a few seconds the first time
+            it is shown, then it is cached).
+        boundaries : bool
+            Draw the boundaries of all atlas structures as thin lines.
+        static_ap : float, optional
+            Instead of the slider, draw the single section nearest this ARA
+            level (100 um units), and save it to *save_path* if given.
+        save_gif : str, optional
+            Instead of the slider, save an animation through all sections
+            (every *gif_step*-th one, at *gif_fps* frames per second,
+            *gif_width* pixels wide).
+        """
+        from .expression_sections import plot_expression_interactive
+        return plot_expression_interactive(self, regions, resolution, view, align, boundaries,
+                                           static_ap, save_path, save_gif, gif_step, gif_fps, gif_width)
+
 def load_expression(genes, plane=None, metric='energy', reload=False,
                     atlas=None, cache=None, outlines='2011'):
     """Find ISH experiments for some genes and load their expression in one step.

@@ -200,6 +200,43 @@ that a region acronym includes its sub-structures: `'DG'` is the whole dentate
 gyrus, of which the granule cell layer (`'DG-sg'`) that Prox1 labels is under a
 quarter by volume, so pick the outline that matches the gene.
 
+## Interactive section navigator
+
+`expr.plot_interactive` opens a slider in Jupyter that moves front to back
+through the tissue sections. Each gene is one panel showing a whole section,
+with the boundaries of all atlas structures drawn as thin lines and the regions
+you name outlined in colour.
+
+```{image} ../images/docs/expression_scroll.gif
+:width: 100%
+```
+*Scrolling through the ISH sections of Prox1, Rgs9 and Slc17a6, with the dentate gyrus granule layer and the caudate putamen outlined.*
+
+**Python** (not yet available in MATLAB):
+```python
+expr = bsv.load_expression(['Prox1', 'Rgs9', 'Slc17a6'], plane='coronal')
+expr.plot_interactive(
+    ['DG-sg', 'CP'],   # region(s) to outline in colour (optional)
+    resolution=16,     # µm per pixel
+    view='ish',        # 'ish' for the stained tissue, 'expression' for the Allen expression mask
+    align=True,        # refine the alignment as in plot_sections (needs itk-elastix)
+    boundaries=True)   # draw the boundaries of all atlas structures
+```
+
+The slider follows the sections of the first gene; the other genes show their
+nearest section, so panels can be up to 100 µm apart. With `align=True` each
+section is aligned the first time it is shown (a few seconds) and then cached;
+the same [limitations](#limitations-of-the-alignment) apply.
+
+For a single section as a static figure pass `static_ap` (an ARA level, in
+100 µm units) and optionally `save_path`; for an animation through all sections
+pass `save_gif`:
+
+```python
+expr.plot_interactive(['DG-sg', 'CP'], static_ap=70, save_path='ish_level70.png')
+expr.plot_interactive(['DG-sg', 'CP'], save_gif='ish_scroll.gif')
+```
+
 ## Slices of the expression grid
 
 `plot_slices` shows coronal slices of the 200 µm expression grid that are not

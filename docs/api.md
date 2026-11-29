@@ -49,7 +49,7 @@ The sections below are the step-by-step functions that the short form calls.
 ```{eval-rst}
 .. autofunction:: bsv.load_expression
 .. autoclass:: bsv.Expression
-   :members: plot, plot_slices, plot_sections
+   :members: plot, plot_slices, plot_sections, plot_interactive
 .. autofunction:: bsv.find_expression_experiments
 .. autofunction:: bsv.fetch_expression_data
 .. autofunction:: bsv.fetch_expression_images

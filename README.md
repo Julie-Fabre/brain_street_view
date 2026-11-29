@@ -8,7 +8,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![MATLAB 2019a+](https://img.shields.io/badge/MATLAB-2019a%2B-orange.svg)](https://mathworks.com/products/matlab.html)
 
-Load and plot Allen Connectivity Data ([Oh et al., Nature, 2014](https://doi.org/10.1038/nature13186))
+Load and plot Allen Connectivity Data ([Oh et al., Nature, 2014](https://doi.org/10.1038/nature13186)) and Allen in situ hybridization (ISH) gene expression data ([Lein et al., Nature, 2007](https://doi.org/10.1038/nature05453))
 
 Available in both **MATLAB** and **Python**. **[Documentation](https://brain-street-view.readthedocs.io)**
 
@@ -17,6 +17,12 @@ Available in both **MATLAB** and **Python**. **[Documentation](https://brain-str
 </p>
 
 *Scroll through the brain to see projections into a target region from several source areas at once, each in its own colour ([interactive slice viewer](https://brain-street-view.readthedocs.io/en/latest/interactive_viewer.html)).*
+
+<p align="center">
+  <img src="./images/docs/expression_scroll.gif" width="100%" alt="Scrolling front to back through Allen ISH tissue sections for three genes (Prox1, Rgs9, Slc17a6) side by side, with atlas boundaries drawn on the tissue and the dentate gyrus granule layer and caudate putamen outlined in colour">
+</p>
+
+*Scroll through Allen ISH gene expression section by section, several genes side by side, with the atlas drawn on the tissue ([gene expression](https://brain-street-view.readthedocs.io/en/latest/gene_expression.html)).*
 
 ### 🏁 Quick start
 
@@ -93,8 +99,11 @@ proj.threshold('CP', 90)                       # keep the top 10% of pixels
 # one row per source region (or groups=[1, 1, 2] to pool regions)
 bsv.load(source=['VISp', 'VISl', 'VISam'], separate=True).plot('CP')
 
-# gene expression (Allen ISH) on the same slices, one row per gene
-bsv.load_expression(['Drd1', 'Drd2']).plot('CP')
+# gene expression (Allen ISH)
+expr = bsv.load_expression(['Drd1', 'Drd2'])
+expr.plot('CP')                                # 200 um expression grid on the same slices, one row per gene
+expr.plot_sections('CP')                       # the ISH tissue sections at full resolution, region outlined
+expr.plot_interactive('CP')                    # scroll through whole sections with the atlas on top (Jupyter)
 ```
 
 **MATLAB**
@@ -200,6 +209,15 @@ bsv.plotConnectivity( ...
 See `+bsv/example.m` for the full MATLAB workflow.
 
 ### 🖼️ Gallery
+ - gene expression (Allen ISH): *Prox1* tissue sections through the dentate gyrus at 4 µm per pixel, granule cell layer outlined (`expr.plot_sections('DG-sg')`)
+<img src="./images/docs/plot_expression_sections_Prox1_DG.png" width="100%" title="ish_sections_prox1" vspace = "20">
+
+- gene expression (Allen ISH): whole sections for several genes with the atlas drawn on top, one frame of the interactive navigator (`expr.plot_interactive(['DG-sg', 'CP'])`)
+<img src="./images/docs/plot_expression_interactive.png" width="100%" title="ish_navigator" vspace = "20">
+
+- gene expression (Allen ISH): *Drd1* and *Drd2* expression in the striatum, from the 200 µm expression grid (`expr.plot('CP')`)
+<img src="./images/docs/plot_expression_CP.png" width="100%" title="ish_cp" vspace = "20">
+
  - projections from visual cortices to striatum: injection sites and striatum plotted in 3D
 <img src="./images/visualInjections.gif" width="50%" title="ex_vis_cp" vspace = "20">
 
