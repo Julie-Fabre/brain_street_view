@@ -1,6 +1,6 @@
 # Plot 2D projections
 
-Visualize projection density as 2D coronal or sagittal slices, masked to a target region.
+`proj.plot` shows how strongly your source regions project to a target region, on a row of coronal or sagittal slices through that region.
 
 ```{image} ../images/docs/plot_2d_VISam_CP.png
 :width: 100%
@@ -35,11 +35,14 @@ proj = bsv.load({'VISam'});
     'Smoothing', 2);        % Gaussian sigma in bins (0 for none)
 ```
 
-Every option has a default, so `proj.plot('CP')` and `bsv.plot(proj, 'CP')` are enough
-for a first look.
+Every option has a default, so `proj.plot('CP')` or `bsv.plot(proj, 'CP')` is
+enough for a first look.
 
-Use `custom_slices` (`'CustomSlices'`) to plot specific ARA slice levels instead of
-evenly spaced ones, with `slice_averaging` (`'SliceAveraging'`) to average
-neighbouring slices around each.
+To plot particular slices rather than evenly spaced ones, give their Allen
+Reference Atlas levels with `custom_slices` (`'CustomSlices'`). Add
+`slice_averaging` (`'SliceAveraging'`) to average a few neighbouring slices
+around each.
 
-The step-by-step functions ({func}`bsv.fetch_connectivity_data`, {func}`bsv.plot_connectivity`, ...) remain available if you prefer to pass everything explicitly; see the {doc}`api`.
+If you prefer to pass everything explicitly, the lower-level functions
+({func}`bsv.fetch_connectivity_data`, {func}`bsv.plot_connectivity`, ...) are
+still there; see the {doc}`api`.

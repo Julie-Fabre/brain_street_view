@@ -1,12 +1,11 @@
 # Getting Started
 
-This tutorial walks through a complete Brain Street View workflow: finding
-experiments, downloading data, and producing publication-ready figures of
-projection patterns to the striatum.
+This page takes you from nothing to a set of figures: finding experiments,
+downloading them, and plotting how visual cortex projects to the striatum.
 
-## Prerequisites
+## Before you start
 
-Install the package (Python 3.10–3.12). A fresh conda environment is recommended:
+Install the package (Python 3.10–3.12). We recommend a fresh conda environment:
 
 ```bash
 conda create -n bsv python=3.11
@@ -14,28 +13,28 @@ conda activate bsv
 pip install brain-street-view
 ```
 
-Set your folders once. Every later call picks them up:
+Then tell Brain Street View where to keep its files. You only do this once per
+session; every later call uses these folders:
 
 ```python
 import bsv
 
 bsv.set_paths(
-    atlas='/path/to/allenCCF',  # atlas files are auto-downloaded here on first use (~2.4 GB)
-    cache='/path/to/cache')     # where Allen API projection data will be cached
+    atlas='/path/to/allenCCF',  # the atlas is downloaded here the first time you plot (~2.4 GB)
+    cache='/path/to/cache')     # downloaded projection data is kept here
 ```
 
-To make this permanent, set the `BSV_ATLAS_PATH` and `BSV_CACHE_PATH` environment
-variables instead.
+To avoid typing this every time, set the `BSV_ATLAS_PATH` and `BSV_CACHE_PATH`
+environment variables instead.
 
-The Allen CCF atlas files are downloaded automatically the first time a plotting function is called.
-You can also download them manually from [figshare](https://figshare.com/articles/dataset/Modified_Allen_CCF_2017_for_cortex-lab_allenCCF/25365829).
+You don't need to fetch the atlas yourself. If you would rather, it is on
+[figshare](https://figshare.com/articles/dataset/Modified_Allen_CCF_2017_for_cortex-lab_allenCCF/25365829).
 
 ## Step 1: Find and load experiments
 
-Query the Allen API for anterograde tracing experiments injected in one or
-more brain regions, and download their projection density volumes. Here we
-use injections in primary visual cortex (VISp) and lateral visual cortex
-(VISl):
+`bsv.load` asks the Allen database for tracing experiments with an injection in
+the regions you name, and downloads the projection data for each. Here we use
+injections in primary visual cortex (VISp) and lateral visual cortex (VISl):
 
 ```python
 proj = bsv.load(
@@ -47,8 +46,8 @@ print(proj)
 # <bsv.Projections: ... experiments from VISp, VISl; 1 group(s); normalization='injectionVolume'>
 ```
 
-Data is downloaded once from the Allen API and cached locally for future runs.
-To restrict to wild-type mice only, pass ``mouse_line='0'``.
+The download only happens once; later runs read from your cache folder. To use
+wild-type mice only, pass ``mouse_line='0'``.
 
 `proj` holds everything the later steps need:
 
@@ -60,14 +59,14 @@ To restrict to wild-type mice only, pass ``mouse_line='0'``.
 | `proj.experiment_ids` | the experiments that were loaded |
 | `proj.individual` | per-experiment volumes (only with `load_all=True`) |
 
-By default each experiment is divided by its injection volume
-(``normalization='injectionVolume'``); pass ``normalization='none'`` for raw
-values.
+Injections differ in size, so by default each experiment is divided by its
+injection volume (``normalization='injectionVolume'``). Pass
+``normalization='none'`` to keep the raw values.
 
-## Step 2: Visualize projections in 2D
+## Step 2: Plot the projections on slices
 
-Plot the mean projection density to the caudate putamen (CP) across 10
-evenly spaced coronal slices:
+Plot the average projection density in the caudate putamen (CP), on 10 evenly
+spaced coronal slices:
 
 ```python
 (proj_array,    # ndarray (n_bins x n_bins [x groups] x n_slices): binned projection density per slice
@@ -80,36 +79,38 @@ evenly spaced coronal slices:
     smoothing=2)       # Gaussian smoothing sigma in bins (0 for none)
 ```
 
-All of these have defaults, so ``proj.plot('CP')`` gives the same figure.
-Each panel shows the mean projection density within the CP boundary, with
-darker values indicating stronger projections. Change ``plane='sagittal'``
-for a sagittal view.
+All of these options have defaults, so ``proj.plot('CP')`` gives the same
+figure. Each panel is one slice through CP; darker means a stronger projection.
+Use ``plane='sagittal'`` for a sagittal view.
 
-## Step 3: 3D rendering
+## Step 3: See it in 3D
 
-Overlay injection sites on a transparent isosurface of the target region:
+Show the injection sites together with the target region, drawn as a
+transparent volume:
 
 ```python
 proj.plot_3d('CP', animate=True)
 ```
 
-In a Jupyter notebook this returns a rotating HTML animation. Set
-``animate=False`` to get a static matplotlib figure instead.
+In a Jupyter notebook you get a rotating animation. Set ``animate=False`` for a
+still figure.
 
-## Step 4: Threshold significant projections
+## Step 4: Keep only the strong projections
 
-Identify voxels with strong projection signal using a percentile threshold:
+To see where the projection is strongest, apply a threshold. Here, the top 10%
+of voxels:
 
 ```python
 proj.threshold('CP', 90, method='percentile')
 ```
 
-Other methods: ``'absolute'`` (raw density cutoff), ``'zscore'``, or
-``'relative'`` (fraction of maximum).
+The threshold can also be a raw density (``'absolute'``), a z-score
+(``'zscore'``) or a fraction of the maximum (``'relative'``).
 
-## Step 5: Compare grouped regions
+## Step 5: Compare source regions
 
-Group source regions and visualise one row per group:
+Give each source region a group number, and you get one row of slices per
+group:
 
 ```python
 grouped = bsv.load(
@@ -119,11 +120,11 @@ grouped = bsv.load(
 grouped.plot('CP')
 ```
 
-Use ``separate=True`` instead of ``groups`` for one row per source region.
+For one row per source region, use ``separate=True`` instead of ``groups``.
 
 ## In MATLAB
 
-The same workflow, with the folders remembered across MATLAB sessions:
+The same steps in MATLAB. Here the folders are remembered between sessions:
 
 ```matlab
 bsv.setPaths('Atlas', '/path/to/allenCCF', 'Cache', '/path/to/cache');
@@ -137,9 +138,11 @@ grouped = bsv.load({'VISp', 'VISl', 'VISal'}, 'Groups', [1, 2, 2]);
 bsv.plot(grouped, 'CP')
 ```
 
-## Next steps
+## Where to go next
 
-- See {doc}`striatum_analysis` for CP/NAc subregion breakdown
-- See {doc}`examples` for published research use-cases
-- See {doc}`api` for the full API reference, including the step-by-step
-  functions that `bsv.load` and `proj.plot` call underneath
+- {doc}`gene_expression`: where genes are expressed, from the Allen ISH data
+- {doc}`interactive_viewer`: scroll through the brain, several source regions at once
+- {doc}`striatum_analysis`: projection strength per striatal subregion
+- {doc}`examples`: how published studies have used Brain Street View
+- {doc}`api`: every function, including the lower-level ones that `bsv.load`
+  and `proj.plot` call for you

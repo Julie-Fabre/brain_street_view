@@ -1,6 +1,6 @@
 # Find and fetch connectivity data
 
-Query the Allen API for anterograde tracing experiments, then download and cache the projection density maps.
+`bsv.load` finds the tracing experiments you ask for in the Allen database, downloads their projection data, and keeps a copy on your disk.
 
 **Python:**
 ```python
@@ -39,8 +39,8 @@ proj.regionInfo        % struct: per-experiment region and group metadata
 proj.experimentIDs     % the experiments that were found
 ```
 
-Data is cached locally after the first download, so subsequent calls load from disk.
-Pass `reload=True` (`'Reload', true`) to download again.
+Each experiment is downloaded once; later calls read it from your cache folder.
+Pass `reload=True` (`'Reload', true`) to download it again.
 
 ## Other ways to choose experiments
 
@@ -56,24 +56,24 @@ proj = bsv.load(source=['VISam', 'ACA'], target='CP')
 proj = bsv.load(experiment_ids=[100141219, 112423392])
 ```
 
-{func}`bsv.fetch_upstream_regions` lists the regions that project to a target, if you
-want to pick from them first. In MATLAB, pass `'ExperimentIDs', ids` to `bsv.load`.
+If you want to see which regions project to a target before choosing,
+{func}`bsv.fetch_upstream_regions` lists them. In MATLAB, pass
+`'ExperimentIDs', ids` to `bsv.load` to use an explicit list.
 
 ## Grouping experiments by injection location
 
-By default all experiments are averaged into a single projection volume. Setting
-`group_by` instead splits them into groups by the coordinate of their
-**injection site**, so you can see how projection topography varies with injection
-location:
+By default all experiments are averaged into one projection volume. With
+`group_by` they are instead sorted by where the **injection** was, so you can see
+how the projection changes with injection position:
 
-- `'AP'` — group by anterior–posterior coordinate
-- `'ML'` — group by medial–lateral coordinate
-- `'DV'` — group by dorsal–ventral coordinate
-- `''` — no grouping (default; average everything together)
+- `'AP'`: front to back (anterior–posterior)
+- `'ML'`: midline to side (medial–lateral)
+- `'DV'`: top to bottom (dorsal–ventral)
+- `''`: no grouping, average everything (the default)
 
-The continuous injection coordinate is split into `group_bins` equal-width levels
-(default 5), and `proj.data` gains a `groups` axis (AP x DV x ML x **groups**).
-`proj.plot` then renders each level as its own row of slices.
+The injection positions are divided into `group_bins` equal steps (5 by
+default). `proj.data` then has one volume per step (AP x DV x ML x **groups**),
+and `proj.plot` draws each one as its own row of slices.
 
 **Python:**
 ```python
@@ -85,18 +85,18 @@ proj = bsv.load(
 proj.plot('CP')
 ```
 
-**MATLAB:** pass `'GroupBy', 'AP'` (or `'ML'`/`'DV'`) to `bsv.load`. Note that the
-MATLAB version groups by *exact* injection coordinate (one row per distinct value);
-equal-width binning is currently Python-only.
+**MATLAB:** pass `'GroupBy', 'AP'` (or `'ML'`/`'DV'`) to `bsv.load`. One
+difference: MATLAB makes one row per distinct injection coordinate, rather than
+dividing them into equal steps. That is only available in Python for now.
 
-To instead group by **source region** (e.g. pooling several visual areas into one
-row), pass `groups` — a group number per source region — or `separate=True` for one
-row per region; see {doc}`compare_regions`.
+To group by **source region** instead (for example, several visual areas in one
+row), pass `groups`, with one group number per source region, or `separate=True`
+for one row per region. See {doc}`compare_regions`.
 
 ## Step by step
 
-`bsv.load` runs two functions that you can also call yourself, for instance to
-inspect the experiment list before downloading anything:
+`bsv.load` calls two functions in turn. You can call them yourself, for example
+to look at the list of experiments before downloading anything:
 
 ```python
 experiment_ids = bsv.find_connectivity_experiments(['VISp', 'VISl'])

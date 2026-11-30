@@ -1,14 +1,16 @@
-"""Full-resolution ISH section images from the Allen Mouse Brain Atlas.
+"""The ISH tissue sections of the Allen Mouse Brain Atlas, and how they sit in the atlas.
 
-The 3D expression grids used by :func:`bsv.load_expression` are 200 um voxels.
-The tissue sections they were computed from are imaged at about 1 um per
-pixel, one section every 200 um. The functions here download those images
-around a region and draw the atlas outline on them. The alignment the Allen
-Institute computed for each section can be refined from the tissue itself
-(:func:`align_series`, then :func:`align_section`; needs the optional
-dependency ``itk-elastix``). The refinement brings outlines to within about
-60 um (median) of marker-gene labelling, but it is not exact: see the
-limitations in the gene expression page of the documentation.
+The expression grids used by :func:`bsv.load_expression` are coarse: 200 um
+voxels. The tissue sections they were computed from were imaged at about 1 um
+per pixel, one section every 200 um. The functions here download those images,
+work out where each pixel is in the atlas, and draw the atlas on them.
+
+The Allen Institute's own alignment of a section to the atlas is typically
+100-200 um off, and sometimes much more. :func:`align_series` and
+:func:`align_section` correct it by matching the tissue to the atlas (they need
+the optional package ``itk-elastix``). Afterwards outlines are typically within
+about 60 um of where they should be. They are still not exact: the gene
+expression page of the documentation explains what to expect.
 """
 import os
 import json
@@ -23,7 +25,7 @@ VIEWS = ('ish', 'expression')
 
 
 def fetch_section_metadata(experiment_id, save_location, reload=False):
-    """Get the section images of an ISH experiment and their alignment to the atlas.
+    """List the section images of an ISH experiment, with their Allen alignment to the atlas.
 
     Parameters
     ----------
@@ -77,12 +79,13 @@ def fetch_section_metadata(experiment_id, save_location, reload=False):
 
 
 def image_to_reference(meta, image, x, y, alignment=None):
-    """Map pixel coordinates of a section image to atlas coordinates.
+    """Find where pixels of a section image are in the atlas.
 
-    Without *alignment* this gives the same result as the Allen
-    ``image_to_reference`` service, computed locally. With the *alignment*
-    returned by :func:`align_section` (or ``{'series': align_series(...)}``),
-    the corrections are applied as well.
+    Without *alignment* this uses the Allen Institute's alignment, and gives
+    the same answer as their ``image_to_reference`` web service without
+    calling it. With the *alignment* returned by :func:`align_section` (or
+    ``{'series': align_series(...)}`` for the 3D step alone), our corrections
+    are applied as well.
 
     Parameters
     ----------
@@ -278,16 +281,21 @@ def _stain(picture):
 
 
 def align_series(meta, save_location, atlas_path, reload=False):
-    """Correct the position of a whole ISH section series in the atlas, in 3D.
+    """Put the whole series of sections of an experiment in the right place in the atlas.
 
     The Allen Institute stacked the sections of an experiment into a volume
-    and placed that volume in the atlas with one linear (affine) transform.
-    For some experiments this leaves sections several hundred um away from
-    their true level (front-back for a coronal series), which no correction
-    within the plane of a section can undo. Here the stacked volume is
-    registered in 3D to the Nissl volume of the 2011 Allen Reference Atlas
-    with elastix (affine, then a smooth B-spline deformation with control
-    points every 1 mm), using all the sections of the experiment together.
+    and placed that volume in the atlas with a single linear transform. For
+    some experiments this leaves sections several hundred um from their true
+    level (front-back, for a coronal series), or at the wrong angle. No
+    correction inside a section can undo that: the outline would be taken
+    from the wrong part of the atlas.
+
+    Here the stacked volume is matched in 3D to the Nissl volume of the 2011
+    Allen Reference Atlas, using all the sections together. This is done with
+    elastix: a linear fit first, then a smooth deformation (a B-spline with
+    control points every 1 mm).
+
+    Needs the optional package ``itk-elastix``.
 
     Parameters
     ----------
@@ -414,28 +422,36 @@ def align_series(meta, save_location, atlas_path, reload=False):
 
 
 def align_section(meta, image, save_location, atlas_path, reload=False):
-    """Refine the alignment of one ISH section to the atlas, from the tissue itself.
+    """Line one ISH section up with the atlas, using the tissue itself.
 
-    Two steps. First the whole series the section belongs to is placed in the
-    atlas in 3D (:func:`align_series`), which corrects the level the section
-    is at. Then the section itself is refined within its plane: the Allen
-    alignment of a section is a linear (affine) transform and is
-    typically 100-200 um off locally. For this the section is registered to the
-    Nissl volume of the 2011 Allen Reference Atlas (the volume the ISH data
-    were registered to), resampled on the plane of the section, with
-    `elastix <https://elastix.dev>`_: an affine step, then a B-spline
-    deformation (control points every 300 um) driven by mutual information
-    and kept smooth by a bending energy penalty. Only the appearance of the
-    tissue is used, never the atlas region the gene is expected in, and strong
-    labelling is capped so that it does not drive the result.
+    This happens in two steps:
 
-    Needs the optional dependency ``itk-elastix``.
+    1. The whole series the section belongs to is put in the right place in
+       the atlas, in 3D (:func:`align_series`). This corrects the level and
+       angle of the section.
+    2. The section is then corrected within its own plane. Every section is
+       stretched a little differently when it is mounted, which the Allen
+       alignment (a linear transform) cannot follow, so structures are
+       typically 100-200 um from their outline. The section is matched to
+       the Nissl plane of the 2011 Allen Reference Atlas that it corresponds
+       to, with `elastix <https://elastix.dev>`_: a linear fit, then a
+       smooth deformation (a B-spline with control points every 300 um).
 
-    This is a refinement, not a guarantee: on marker genes the outlines end
-    up about 60 um (median) from the labelled cells instead of 170-200 um,
-    but individual sections can remain 100-300 um off, mostly in the
-    brainstem, and roughly one section in ten scores worse than with the
-    Allen alignment. See the gene expression page of the documentation.
+    Both steps compare images by mutual information, which works for two
+    different stains, and penalise sharp bending so that the deformation
+    stays smooth where the tissue is uniform or torn. Only the look of the
+    tissue is used, never the gene's expression pattern or the region you
+    are interested in, and strong labelling is capped so it cannot steer the
+    result. The same procedure therefore works for any gene.
+
+    Needs the optional package ``itk-elastix``.
+
+    How good is it? On marker genes, outlines end up about 60 um (median)
+    from the labelled cells, instead of 170-200 um with the Allen alignment.
+    It is not a guarantee: single sections can still be 100-300 um off,
+    mostly in the brainstem, and about one section in seven ends up worse
+    than with the Allen alignment. See the gene expression page of the
+    documentation.
 
     Parameters
     ----------

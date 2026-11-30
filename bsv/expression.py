@@ -5,20 +5,21 @@
     >>> expr = bsv.load_expression(['Drd1', 'Drd2'])
     >>> expr.plot('CP')          # one row per gene, same slices as proj.plot('CP')
 
-The ISH expression grids (Lein et al., Nature, 2007) are 200 um volumes in the
-same reference frame as the 100 um projection grids. They are upsampled here
-to the projection grid, so ``expr.data`` has the same shape and orientation as
-``proj.data`` and the two can be compared voxel by voxel.
+The Allen Institute provides, for each ISH experiment (Lein et al., Nature,
+2007), a 3D grid of expression with 200 um voxels. These grids are in the same
+reference frame as the 100 um projection grids. They are put on the projection
+grid here (each voxel repeated, no interpolation), so ``expr.data`` has the same
+shape and orientation as ``proj.data`` and the two can be compared voxel by
+voxel.
 
-The ISH data are not registered to CCFv3: they share its coordinate frame but
-are aligned to the earlier (2011, Nissl-based) Allen Reference Atlas, whose
-annotation matches the expression grid voxel for voxel. Expression plots
-therefore draw region outlines from the 2011 atlas by default
-(``load_expression(..., outlines='2011')``). Against CCFv3 (the projection
-data, or ``outlines='ccfv3'``) there is no systematic offset, but region
-centroids differ by about 100 um (median) and region borders by 100-300 um,
-more where regions were redrawn in CCFv3 (e.g. primary motor and
-somatosensory cortex).
+One thing to keep in mind: the ISH data are not registered to CCFv3, the atlas
+the projection data use. They share its coordinate frame, but were aligned to
+the earlier 2011 Allen Reference Atlas. Expression plots therefore take their
+region outlines from the 2011 atlas by default
+(``load_expression(..., outlines='2011')``), so that outlines match the data.
+Between the two atlases there is no overall shift, but region borders differ by
+100-300 um, and by more where regions were redrawn in CCFv3 (primary motor and
+somatosensory cortex, for example).
 """
 import os
 import time
@@ -49,18 +50,18 @@ def _as_list(value):
 
 
 def find_expression_experiments(genes, plane=None):
-    """Query the Allen API for ISH experiments by gene.
+    """Find the ISH experiments available for one or more genes.
 
     Parameters
     ----------
     genes : str or list of str
-        Gene acronym(s), e.g. ``['Drd1', 'Drd2']`` (case-sensitive, as on
-        mouse.brain-map.org).
+        Gene symbol(s), e.g. ``['Drd1', 'Drd2']``. Write them as on
+        mouse.brain-map.org; capitalisation matters.
     plane : str, optional
         ``'coronal'`` or ``'sagittal'`` to keep only experiments cut in that
-        plane. Default: both. Coronal experiments cover both hemispheres but
-        exist for ~4000 genes only; sagittal experiments exist for ~20000
-        genes and cover one hemisphere.
+        plane. Default: both. Sagittal experiments exist for about 20000
+        genes and cover one hemisphere; coronal ones cover both hemispheres
+        but exist for only about 4000 genes.
 
     Returns
     -------
@@ -173,9 +174,11 @@ def fetch_expression_data(experiments, save_location, metric='energy', reload=Fa
     save_location : str
         Cache directory; grids go to ``<save_location>/expression/<id>/``.
     metric : str
-        ``'energy'`` (default; expressing-pixel intensity summed per voxel
-        area, the Allen standard), ``'density'`` (fraction of expressing
-        pixels) or ``'intensity'`` (mean intensity of expressing pixels).
+        Which Allen measure of expression to load. ``'energy'`` (default,
+        and the one Allen recommends) combines how many pixels express the
+        gene and how strongly; ``'density'`` is the fraction of pixels that
+        express it; ``'intensity'`` is how strongly those pixels are
+        labelled, on average.
     reload : bool
         Re-download even if cached.
 
@@ -221,9 +224,9 @@ def fetch_expression_data(experiments, save_location, metric='energy', reload=Fa
 
 
 class Expression:
-    """ISH gene expression volumes, one per gene, with plotting methods.
+    """The expression of one or more genes, with methods to plot it.
 
-    Create one with :func:`load_expression`.
+    You get one from :func:`load_expression`.
 
     Attributes
     ----------
@@ -259,7 +262,7 @@ class Expression:
 
     def plot(self, target, slices=10, pixels=15, plane='coronal', smoothing=2,
              custom_slices=None, slice_averaging=0, normalize_by_gene=True):
-        """Plot 2D expression slices through a target region, one row per gene.
+        """Plot expression on slices through a target region, one row per gene.
 
         Takes the same arguments as :meth:`Projections.plot`, so the slices
         line up with a projection plot of the same region.
@@ -267,8 +270,9 @@ class Expression:
         Parameters
         ----------
         normalize_by_gene : bool, optional
-            Scale each gene (row) to its own maximum (default), since
-            expression levels are not comparable across ISH probes.
+            Scale each gene (row) to its own maximum (default). Expression
+            levels cannot be compared between genes, because each probe
+            labels with a different efficiency.
 
         Returns
         -------
@@ -296,11 +300,11 @@ class Expression:
                 atlas_type=self.atlas_type, atlas_resolution=self.atlas_resolution)
 
     def plot_slices(self, regions, slices=8, smoothing=0, normalize_by_gene=True, margin=None):
-        """Plot whole coronal slices of expression spanning several regions.
+        """Plot whole coronal slices of the expression grid, with regions outlined.
 
-        Unlike :meth:`plot`, the slices are not masked to one region: they run
-        from the anterior end of the most anterior region to the posterior end
-        of the most posterior one, with every region outlined. For example
+        Unlike :meth:`plot`, nothing is masked: you see everything around the
+        regions too. The slices run from the front of the most anterior
+        region to the back of the most posterior one. For example
         ``bsv.load_expression('Th').plot_slices(['SNc', 'VTA'], margin=1000)``
         shows the midbrain dopamine nuclei.
 
@@ -433,13 +437,14 @@ class Expression:
         return expr_array, slice_grid * 100.0
 
     def plot_sections(self, regions, slices=6, margin=500, resolution=4, view='ish', align=True):
-        """Plot the full-resolution ISH section images through one or more regions.
+        """Show the ISH tissue sections through one or more regions.
 
-        The 3D expression grid (:attr:`data`, :meth:`plot`, :meth:`plot_slices`)
-        is 200 um voxels. This shows the tissue sections it was computed from,
-        imaged at about 1 um per pixel, with the region outlines drawn on
-        them. Sections are 200 um apart.
-        One experiment is shown per gene (a coronal one when there is one).
+        The expression grid (:attr:`data`, :meth:`plot`, :meth:`plot_slices`)
+        is coarse: 200 um voxels. This shows the tissue sections it was
+        computed from, where you can see individual cells. They were imaged at
+        about 1 um per pixel, one section every 200 um. The regions are
+        outlined on each section. One experiment is shown per gene, a coronal
+        one when there is one.
 
         Parameters
         ----------
@@ -456,13 +461,18 @@ class Expression:
             ``'ish'`` (default) for the stained tissue, or ``'expression'``
             for the Allen expression mask (detected expression, colour-coded).
         align : bool
-            Refine the Allen alignment of each section before drawing the
-            outlines (default), by registering the tissue to the atlas Nissl
-            volume: first the whole section series in 3D, then each section
-            in its plane; see :func:`bsv.expression_sections.align_section`. The
-            Nissl volume is downloaded to the atlas folder on first use
-            (136 MB). Needs the optional dependency ``itk-elastix``; without
-            it a warning is given and the Allen alignment is used. ``False`` draws the outlines with the Allen alignment as is.
+            Line the outlines up with the tissue before drawing them
+            (default). The Allen Institute's own alignment is typically
+            100-200 um off, and sometimes much more. This corrects it by
+            matching the tissue to the atlas, first for the whole series of
+            sections in 3D, then for each section; see
+            :func:`bsv.expression_sections.align_section`. Expect outlines
+            accurate to roughly 50-100 um afterwards, not to the cell.
+
+            This needs the optional package ``itk-elastix``. Without it you
+            get a warning and the Allen alignment is used, as with
+            ``align=False``. The atlas volume it matches against is
+            downloaded to the atlas folder the first time (136 MB).
 
         Returns
         -------
@@ -479,13 +489,18 @@ class Expression:
     def plot_interactive(self, regions=None, resolution=16, view='signal', align=True, boundaries=True,
                          static_ap=None, save_path=None, save_gif=None, gif_step=1, gif_fps=4, gif_width=900,
                          warp=True):
-        """Scroll through the brain, section by section: gene expression on the atlas.
+        """Scroll through the brain and see where each gene is expressed.
 
-        Opens a slider in Jupyter that moves front to back through the ISH
-        tissue sections (200 um apart; one experiment per gene, a coronal one
-        when there is one). The slider follows the sections of the first gene
-        and the other genes show their nearest section. Every section is
-        resampled into the atlas frame, so sections and genes line up.
+        Opens a slider in Jupyter that takes you from the front of the brain
+        to the back, one ISH tissue section at a time (sections are 200 um
+        apart). Each gene comes from one experiment, a coronal one when there
+        is one. The slider follows the sections of the first gene; the other
+        genes show their nearest section. Every section is reshaped to fit
+        the atlas, so sections and genes line up and the view stays still as
+        you scroll.
+
+        This is for browsing rather than measuring: where the fit to the
+        atlas is off, the signal is off by the same amount.
 
         Parameters
         ----------
@@ -503,17 +518,17 @@ class Expression:
             itself, one panel per gene, with the atlas drawn on it.
             ``'expression'``: the Allen expression mask, one panel per gene.
         align : bool
-            Refine the Allen alignment before drawing the atlas, as in
-            :meth:`plot_sections` (needs the optional dependency
-            ``itk-elastix``; each section takes a few seconds the first time
-            it is shown, then it is cached).
+            Line the sections up with the atlas first, as in
+            :meth:`plot_sections`. This needs the optional package
+            ``itk-elastix``. A section takes a few seconds the first time
+            you see it, and is cached after that.
         boundaries : bool
             Draw the boundaries of all atlas structures as thin lines.
         warp : bool
-            Resample every section into the atlas frame (default), so that
-            all sections and all genes line up and the view does not move
-            from one section to the next. ``False`` shows each section as it
-            was imaged, with the atlas drawn on it (``'ish'`` and
+            Reshape every section to fit the atlas (default), so that all
+            sections and genes line up and the view does not jump from one
+            section to the next. ``False`` shows each section as it was
+            imaged, with the atlas drawn on it (``'ish'`` and
             ``'expression'`` views only).
         static_ap : float, optional
             Instead of the slider, draw the single section nearest this ARA
@@ -529,12 +544,16 @@ class Expression:
 
 def load_expression(genes, plane=None, metric='energy', reload=False,
                     atlas=None, cache=None, outlines='2011'):
-    """Find ISH experiments for some genes and load their expression in one step.
+    """Load the expression of one or more genes.
+
+    Finds the ISH experiments for each gene, downloads their expression grids
+    (once; they are cached), and averages them per gene.
 
     Parameters
     ----------
     genes : str or list of str
-        Gene acronym(s), e.g. ``['Drd1', 'Drd2']``.
+        Gene symbol(s), e.g. ``['Drd1', 'Drd2']``, written as on
+        mouse.brain-map.org.
     plane : str, optional
         Only use ``'coronal'`` or ``'sagittal'`` ISH experiments (default: all).
     metric : str, optional
@@ -544,11 +563,12 @@ def load_expression(genes, plane=None, metric='energy', reload=False,
     atlas, cache : str, optional
         Override the folders set with :func:`set_paths`.
     outlines : str, optional
-        Atlas the region outlines are drawn from. ``'2011'`` (default) is the
-        2011 Allen Reference Atlas the ISH data are registered to, so outlines
-        match the expression; it is downloaded to the atlas folder on first
-        use (5 MB). ``'ccfv3'`` uses the same CCFv3 outlines as the projection
-        plots, which differ from the expression by about 100 um per region.
+        Which atlas to take region outlines from. ``'2011'`` (default) is the
+        2011 Allen Reference Atlas, the one the ISH data were aligned to, so
+        the outlines match the expression. It is downloaded to the atlas
+        folder the first time (5 MB). ``'ccfv3'`` uses the same outlines as
+        the projection plots instead; region borders then sit 100-300 um
+        from where the expression data put them.
 
     Returns
     -------

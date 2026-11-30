@@ -1,6 +1,6 @@
 # Compare regions
 
-Plot projections from grouped source regions, or to multiple target regions side by side.
+You can compare projections from several source regions, or to several target regions, in one go.
 
 ```{image} ../images/docs/plot_grouped_VIS_CP.png
 :width: 100%
@@ -9,7 +9,7 @@ Plot projections from grouped source regions, or to multiple target regions side
 
 **Python:**
 ```python
-# Group source regions (groups assigns each region to a display row)
+# Give each source region a group number: regions with the same number share a row
 proj = bsv.load(
     source=['VISp', 'VISl', 'VISal', 'VISam', 'VISpl', 'VISpm', 'VISli', 'VISpor'],
     groups=[1,      2,      2,       3,       3,       3,       3,       3      ])
@@ -34,13 +34,13 @@ bsv.plot(proj, 'CP')               % one row per group
 bsv.plot(proj, {'CP', 'ACB'})      % one figure per target region
 ```
 
-`proj.plot` (`bsv.plot`) labels each row with the regions in its group; the grouping
-is remembered from `bsv.load`, so it does not need to be passed again.
+Each row is labelled with the regions in its group. The grouping is remembered
+from `bsv.load`, so you don't pass it again when plotting.
 
 ## Connectivity matrix
 
-Summarise many sources and targets in one heatmap: one row per source region, one
-column per target region.
+When you have many sources and targets, a matrix is easier to read than rows of
+slices: one row per source region, one column per target region.
 
 **Python:**
 ```python

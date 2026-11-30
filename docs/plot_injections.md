@@ -1,6 +1,6 @@
 # Plot injection sites
 
-Visualize where viral injections were placed, either one region at a time or combined.
+Before reading a projection plot, it helps to check where the injections actually were. `proj.plot_injections` shows the signal inside the injected regions.
 
 ```{image} ../images/docs/plot_injections_VISam.png
 :width: 100%
@@ -31,5 +31,5 @@ for iRegion = 1:numel(proj.source)
 end
 ```
 
-Plotting the *source* region as the target shows the signal inside the injected area
-itself.
+The second form works because of a simple trick: if you plot the *source* region
+as the target, you see the signal inside the injected area itself.

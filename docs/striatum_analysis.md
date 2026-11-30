@@ -1,13 +1,13 @@
 # Striatum subregion analysis
 
-Break down projection density by anatomical subdivisions of the caudate putamen (CP) and nucleus accumbens (NAc) using the Allen v2 atlas, with optional CSV export.
+The standard atlas treats the caudate putamen (CP) as one region. The Allen v2 atlas divides it, and the nucleus accumbens (NAc), into subregions. `bsv.analyze_cp_subregions` uses it to tell you how strongly each subregion is targeted, and can save the result as a CSV file.
 
 ```{image} ../images/docs/striatum_subregions.png
 :width: 100%
 ```
 *Mean fluorescence intensity per striatum subregion for projections from all visual cortical areas to CP and NAc. Subregions are defined by the Allen v2 atlas.*
 
-Requires the Allen v2 atlas files (`annotation_volume_v2_20um_by_index.npy` and `UnifiedAtlas_Label_ontology_v2.csv`) placed in a separate directory (`allen_atlas_path_v2`). These files must be downloaded manually — they are not auto-downloaded.
+You need the Allen v2 atlas files for this (`annotation_volume_v2_20um_by_index.npy` and `UnifiedAtlas_Label_ontology_v2.csv`). Unlike the main atlas, they are not downloaded for you: get them yourself and put them in their own folder, which you pass as `allen_atlas_path_v2`.
 
 **Python:**
 ```python
@@ -23,7 +23,7 @@ proj = bsv.load(source=['VISp', 'VISl', 'VISal', 'VISam', 'VISpl', 'VISpm', 'VIS
  global_results      # dict: whole-region summary statistics
 ) = bsv.analyze_cp_subregions(
     proj_matrix, proj_coords,
-    allen_atlas_path_v2='/path/to/allenCCF_v2')  # v2 atlas dir — must be downloaded manually
+    allen_atlas_path_v2='/path/to/allenCCF_v2')  # folder with the v2 atlas files (download them yourself)
 
 # Export to CSV
 subregion_results, global_results = bsv.analyze_cp_subregions(
@@ -32,13 +32,14 @@ subregion_results, global_results = bsv.analyze_cp_subregions(
     save_csv_path='/path/to/output.csv')
 ```
 
-The exported CSV contains one row per striatum subregion with its
-`GlobalMeanIntensity` (mean projection fluorescence across all analysed voxels of that
-subregion) and `TotalVoxelCount`, sorted from strongest to weakest. A companion
-`*_nonzero.csv` is also written containing only subregions that received signal. The
-returned `global_results` dict holds the same per-subregion summary intensities, while
-`subregion_results` breaks them down per group (e.g. per injection-AP group) and per
-slice.
+The CSV has one row per subregion, sorted from strongest to weakest, with two
+columns: `GlobalMeanIntensity`, the average projection signal over all the
+voxels of that subregion, and `TotalVoxelCount`. A second file, `*_nonzero.csv`,
+lists only the subregions that received any signal.
+
+The two returned values hold the same numbers at two levels of detail:
+`global_results` has one value per subregion, and `subregion_results` breaks
+that down by group (for example by injection position) and by slice.
 
 **MATLAB:**
 ```matlab
@@ -50,5 +51,5 @@ proj = bsv.load({'VISp', 'VISl', 'VISal', 'VISam'});
     allenAtlasPath_v2, [], proj.source, [], csvPath);
 ```
 
-{func}`bsv.plot_connectivity_with_subregion_analysis` does the plot and the analysis in
-one call, using the step-by-step arguments.
+{func}`bsv.plot_connectivity_with_subregion_analysis` does the plot and the
+analysis in one call, if you are using the lower-level functions.
