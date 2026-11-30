@@ -1,4 +1,6 @@
 import os
+import warnings
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -227,19 +229,10 @@ def analyze_cp_subregions(projection_matrix_array, projection_matrix_coordinates
     # Bar plots
     has_data_idx = np.where(np.any(~np.isnan(mean_intensities), axis=1))[0]
     if len(has_data_idx) > 0:
-        n_cols = min(3, n_groups)
-        n_rows = int(np.ceil(n_groups / n_cols))
-        fig, axes_arr = plt.subplots(n_rows, n_cols, figsize=(6 * n_cols, 5 * n_rows), squeeze=False)
-        fig.suptitle('Mean Fluorescence Intensity per Striatum Subregion by Group',
-                     fontsize=14, fontweight='bold')
-
-        all_vals = mean_intensities[has_data_idx].ravel()
-        all_vals = all_vals[~np.isnan(all_vals)]
-        y_max = all_vals.max() * 1.1 if len(all_vals) > 0 else 1
-
+        # One panel per group, side by side. Horizontal bars, so that the subregion
+        # names can be read; strongest subregion (over all groups) at the top.
+        per_group = []
         for i_group in range(n_groups):
-            ax = axes_arr[i_group // n_cols, i_group % n_cols]
-
             if n_groups > 1 and n_actual_slices == 1:
                 group_data = mean_intensities[has_data_idx, i_group]
             else:
@@ -249,39 +242,46 @@ def analyze_cp_subregions(projection_matrix_array, projection_matrix_coordinates
                 total_i = np.nansum(gi * gv, axis=1)
                 total_v = np.nansum(gv, axis=1)
                 group_data = np.where(total_v > 0, total_i / total_v, np.nan)
+            per_group.append(group_data)
+        per_group = np.array(per_group)                       # groups x subregions
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RuntimeWarning)   # subregions with no data in any group
+            overall = np.nanmean(per_group, axis=0)
+        keep = np.where(~np.isnan(overall))[0]
+        order = keep[np.argsort(-overall[keep])]
+        names = [striatum.iloc[has_data_idx[k]]['acronym'] for k in order]
+        x_max = np.nanmax(per_group[:, order]) * 1.05 if order.size else 1
+        x_max = x_max if x_max > 0 else 1
 
-            valid = ~np.isnan(group_data)
-            names = [striatum.iloc[idx]['acronym'] for idx in has_data_idx[valid]]
-            vals = group_data[valid]
+        fig, axes_arr = plt.subplots(1, n_groups, squeeze=False, sharey=True,
+                                     figsize=(1.2 + 3.2 * n_groups, 1.2 + 0.24 * max(len(names), 4)))
+        fig.set_facecolor('white')
+        positions = np.arange(len(names))
+        for i_group in range(n_groups):
+            ax = axes_arr[0, i_group]
+            ax.barh(positions, np.nan_to_num(per_group[i_group, order]), color=(0.2, 0.6, 0.8), height=0.75)
+            ax.set_yticks(positions)
+            ax.set_yticklabels(names, fontsize=9)
+            ax.set_ylim(len(names) - 0.4, -0.6)                # strongest at the top
+            ax.set_xlim(0, x_max)
+            ax.tick_params(axis='x', labelsize=9)
+            ax.tick_params(axis='y', length=0)
+            for side in ('top', 'right'):
+                ax.spines[side].set_visible(False)
+            ax.spines['left'].set_linewidth(0.8)
+            ax.spines['bottom'].set_linewidth(0.8)
+            ax.set_xlabel('Mean projection intensity', fontsize=10)
 
-            if len(vals) > 0:
-                ax.bar(range(len(vals)), vals, color=[0.2, 0.6, 0.8])
-                ax.set_xticks(range(len(names)))
-                ax.set_xticklabels(names, rotation=45, ha='right')
-                ax.set_ylim(0, y_max)
-                ax.ticklabel_format(axis='y', style='scientific', scilimits=(0, 0))
-
-            # Title
+            # Title: the source regions of the group when known
+            group_title = f'Group {i_group + 1}' if n_groups > 1 else ''
             if input_regions and region_groups:
                 unique_rg = sorted(set(region_groups))
                 if i_group < len(unique_rg):
-                    g = unique_rg[i_group]
-                    reg_indices = [j for j, rg in enumerate(region_groups) if rg == g]
+                    reg_indices = [j for j, rg in enumerate(region_groups) if rg == unique_rg[i_group]]
                     group_title = '+'.join([input_regions[j] for j in reg_indices])
-                else:
-                    group_title = f'Group {i_group + 1}'
-            else:
-                group_title = f'Group {i_group + 1}'
-
-            ax.set_title(group_title, fontweight='bold')
-            ax.set_ylabel('Mean Fluorescence Intensity')
-            ax.set_xlabel('Striatum Subregions')
-
-        # Hide unused subplots
-        for idx in range(n_groups, n_rows * n_cols):
-            axes_arr[idx // n_cols, idx % n_cols].set_visible(False)
-
-        fig.set_facecolor('white')
+            if group_title:
+                ax.set_title(group_title, fontsize=11, fontweight='bold')
+        axes_arr[0, 0].set_ylabel('Striatum subregion', fontsize=10)
         plt.tight_layout()
         plt.show(block=False)
 

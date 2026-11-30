@@ -258,13 +258,15 @@ def plot_upstream_projectome(experiment_ids, source_regions, target_region, save
         if handles:
             leg = ax.legend(handles=handles, loc='upper right',
                             title='Input regions',
-                            framealpha=0.6, labelcolor='black', fontsize=9)
+                            framealpha=0.6, labelcolor='black', fontsize=9, title_fontsize=10)
             leg.get_frame().set_facecolor('white')
             leg.get_title().set_color('black')
 
         ax.set_xlim(0, ML_full)
         ax.set_ylim(DV_full, 0)
         ax.set_xticks([]);  ax.set_yticks([])
+        for spine in ax.spines.values():        # the atlas outline is the frame
+            spine.set_visible(False)
         ax.set_title(
             f'Target region: {target_region}'
             f'      AP = {ap_idx * 100} µm (CCF space)',

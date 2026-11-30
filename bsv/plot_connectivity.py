@@ -372,9 +372,12 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
             if i_chunk == 0 and input_regions and i_rg < len(region_groups_cell):
                 regions_in_group = region_groups_cell[i_rg]
                 group_names = [input_regions[r] for r in regions_in_group]
-                label = '+'.join(group_names)
-                ax.text(-0.15, 0.5, label, transform=ax.transAxes,
-                        fontweight='bold', fontsize=18, ha='right', va='center', rotation=90)
+                # long groups go on several lines (two regions per line) so they stay within the row
+                pairs = ['+'.join(group_names[k:k + 2]) for k in range(0, len(group_names), 2)]
+                label = '+\n'.join(pairs)
+                ax.text(-0.15, 0.5, label, transform=ax.transAxes, fontweight='bold',
+                        fontsize=18 if len(pairs) == 1 else 12, ha='right', va='center', rotation=90,
+                        linespacing=1.1)
             elif i_chunk == 0 and n_groups > 1:
                 # Per-row sub-label: the exact injection-site coordinate of this group
                 # (e.g. "AP 7560 µm"). The shared "Injection location (CCF)" header is
@@ -391,13 +394,28 @@ def plot_connectivity(experiment_data, allen_atlas_path, output_region,
 
     plt.tight_layout()
 
+    # Colour scale, next to the top-right panel
+    fig.subplots_adjust(right=1 - 0.55 / fig.get_figwidth())
+    top_right = axes[0, -1].get_position()
+    cax = fig.add_axes([top_right.x1 + 0.12 / fig.get_figwidth(), top_right.y0 + 0.15 * top_right.height,
+                        0.1 / fig.get_figwidth(), 0.7 * top_right.height])
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.colors import Normalize
+    cbar = fig.colorbar(ScalarMappable(norm=Normalize(0, global_vmax), cmap='gray_r'), cax=cax,
+                        ticks=[0, global_vmax])
+    cbar.ax.set_yticklabels(['0', 'max' if normalize_by_group else f'{global_vmax:.2g}'], fontsize=10)
+    cbar.outline.set_linewidth(0.6)
+    cbar.ax.tick_params(length=2, width=0.6)
+    is_expression = str(normalization_info).startswith('ISH')
+    cbar.set_label('Expression' if is_expression else 'Projection density', fontsize=10, labelpad=2)
+
     # Single shared header for coordinate-grouped rows (AP/ML/DV); the per-row
     # sub-labels above give the actual coordinate of each level.
     if (not input_regions and n_groups > 1 and experiment_region_info
             and experiment_region_info.get('group_centers') is not None
             and experiment_region_info.get('grouping_axis')):
-        fig.text(0.015, 0.5, 'Injection location (CCF)', rotation=90,
-                 va='center', ha='center', fontweight='bold', fontsize=16)
+        fig.text(0.004, 0.5, 'Injection location (CCF)', rotation=90,
+                 va='center', ha='left', fontweight='bold', fontsize=14)
 
     plt.show(block=False)
 

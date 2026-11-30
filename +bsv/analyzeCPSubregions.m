@@ -412,130 +412,74 @@ subregions_with_data_idx = find(sum(~isnan(subregionResults.mean_intensities), 2
 nSubregionsWithData = length(subregions_with_data_idx);
 
 if nSubregionsWithData > 0
-    % Create figure
-    fig = figure('Name', 'CP and NAc Subregion Analysis by Group', 'Position', [100, 100, 1200, 800]);
-    
-    % Calculate subplot layout
-    nCols = min(3, nGroups); % Max 3 columns
-    nRows = ceil(nGroups / nCols);
-    
+    % Mean intensity of each subregion, for each group
+    subregion_names = subregionResults.subregion_acronyms(subregions_with_data_idx);
+    group_means = nan(nSubregionsWithData, nGroups);
     for iGroup = 1:nGroups
-        subplot(nRows, nCols, iGroup);
-        
-        % Extract data for this group
         if nGroups > 1 && nActualSlices == 1
             % Groups in 3rd dimension, single slice
-            group_data = subregionResults.mean_intensities(subregions_with_data_idx, iGroup);
+            group_means(:, iGroup) = subregionResults.mean_intensities(subregions_with_data_idx, iGroup);
         else
-            % For multiple slices, accumulate intensity across all slices for this group
+            % Several slices: average over them, weighted by the number of voxels
             group_cols = ((iGroup-1)*nSlices + 1):(iGroup*nSlices);
-            
-            % Calculate total intensity by summing weighted means (mean * voxel_count)
             group_intensities = subregionResults.mean_intensities(subregions_with_data_idx, group_cols);
             group_voxels = subregionResults.voxel_counts(subregions_with_data_idx, group_cols);
-            
-            % Calculate weighted average across slices
-            total_intensity = nansum(group_intensities .* group_voxels, 2);
-            total_voxels = nansum(group_voxels, 2);
-            
-            % Avoid division by zero
-            group_data = zeros(size(total_intensity));
+            total_intensity = sum(group_intensities .* group_voxels, 2, 'omitnan');
+            total_voxels = sum(group_voxels, 2, 'omitnan');
             valid_idx = total_voxels > 0;
-            group_data(valid_idx) = total_intensity(valid_idx) ./ total_voxels(valid_idx);
-        end
-        
-        % Get subregion names for plotting
-        subregion_names = subregionResults.subregion_acronyms(subregions_with_data_idx);
-        
-        % Remove NaN values for plotting
-        valid_idx = ~isnan(group_data);
-        plot_data = group_data(valid_idx);
-        plot_names = subregion_names(valid_idx);
-        
-        if ~isempty(plot_data)
-            % Create bar plot
-            bars = bar(plot_data, 'FaceColor', [0.2, 0.6, 0.8]);
-            
-            % Get group title - try to use region names if available
-            if ~isempty(inputRegions) && ~isempty(regionGroups)
-                % Find which input regions belong to this group
-                if length(unique(regionGroups)) >= iGroup
-                    uniqueGroups = unique(regionGroups);
-                    currentGroupNum = uniqueGroups(iGroup);
-                    regionsInGroup = find(regionGroups == currentGroupNum);
-                    
-                    if ~isempty(regionsInGroup)
-                        regionNames = inputRegions(regionsInGroup);
-                        if length(regionNames) == 1
-                            group_title = regionNames{1};
-                        else
-                            group_title = strjoin(regionNames, '+');
-                        end
-                    else
-                        group_title = sprintf('Group %d', iGroup);
-                    end
-                else
-                    group_title = sprintf('Group %d', iGroup);
-                end
-            else
-                group_title = sprintf('Group %d', iGroup);
-            end
-            
-            % Customize plot
-            title(group_title, 'FontWeight', 'bold', 'FontSize', 12);
-            ylabel('Mean Fluorescence Intensity', 'FontSize', 10);
-            xlabel('Striatum Subregions', 'FontSize', 10);
-            
-            % Set x-axis labels
-            set(gca, 'XTick', 1:length(plot_names));
-            set(gca, 'XTickLabel', plot_names);
-            set(gca, 'XTickLabelRotation', 45);
-            
-            % Add value labels on bars
-            for i = 1:length(plot_data)
-                if plot_data(i) > 0
-                    text(i, plot_data(i) + max(plot_data)*0.02, sprintf('%.3f', plot_data(i)), ...
-                        'HorizontalAlignment', 'center', 'FontSize', 8);
-                end
-            end
-            
-            % Set consistent y-axis limits across all subplots
-            if iGroup == 1
-                all_data = subregionResults.mean_intensities(:);
-                all_data = all_data(~isnan(all_data));
-                if ~isempty(all_data)
-                    global_max = max(all_data);
-                    global_min = min(all_data);
-                else
-                    global_max = 1;
-                    global_min = 0;
-                end
-                if global_max > global_min
-                    ylim([0, global_max * 1.1]);
-                end
-            else
-                if exist('global_max', 'var') && global_max > global_min
-                    ylim([0, global_max * 1.1]);
-                end
-            end
-            
-            % Remove grid lines for cleaner look
-        else
-            % No data for this group
-            text(0.5, 0.5, 'No Data', 'HorizontalAlignment', 'center', ...
-                'VerticalAlignment', 'middle', 'FontSize', 14);
-            title(sprintf('Group %d', iGroup), 'FontWeight', 'bold', 'FontSize', 12);
-            set(gca, 'XTick', [], 'YTick', []);
+            group_means(valid_idx, iGroup) = total_intensity(valid_idx) ./ total_voxels(valid_idx);
         end
     end
-    
-    % Add overall title
-    sgtitle('Mean Fluorescence Intensity per Striatum (CP + NAc) Subregion by Group', ...
-        'FontSize', 14, 'FontWeight', 'bold');
-    
-    % Adjust subplot spacing
-    set(gcf, 'Color', 'white');
-    
+
+    % Horizontal bars, so that the subregion names can be read; the strongest
+    % subregion (over all groups) at the top, and the same order in every panel.
+    overall = mean(group_means, 2, 'omitnan');
+    keep = find(~isnan(overall));
+    [~, order] = sort(overall(keep), 'descend');
+    order = keep(order);
+    plot_names = subregion_names(order);
+    x_max = max(group_means(order, :), [], 'all', 'omitnan') * 1.05;
+    if isempty(x_max) || isnan(x_max) || x_max <= 0
+        x_max = 1;
+    end
+
+    fig = figure('Name', 'CP and NAc Subregion Analysis by Group', 'Color', 'w', ...
+        'Position', [100, 100, 170 + 300 * nGroups, 120 + 22 * max(numel(order), 4)]);
+    tiles = tiledlayout(fig, 1, nGroups, 'TileSpacing', 'compact', 'Padding', 'compact');
+    for iGroup = 1:nGroups
+        ax = nexttile(tiles);
+        plot_data = group_means(order, iGroup);
+        plot_data(isnan(plot_data)) = 0;
+        barh(ax, 1:numel(order), plot_data, 0.75, 'FaceColor', [0.2, 0.6, 0.8], 'EdgeColor', 'none');
+        set(ax, 'YDir', 'reverse', 'YTick', 1:numel(order), 'YTickLabel', plot_names, ...
+            'TickLabelInterpreter', 'none', 'FontSize', 9, 'Box', 'off', 'TickDir', 'out', ...
+            'YLim', [0.4, numel(order) + 0.6], 'XLim', [0, x_max]);
+        ax.YAxis.TickLength = [0, 0];
+        if iGroup > 1
+            set(ax, 'YTickLabel', []);
+        end
+        xlabel(ax, 'Mean projection intensity', 'FontSize', 10);
+
+        % Title: the source regions of the group when known
+        group_title = '';
+        if nGroups > 1
+            group_title = sprintf('Group %d', iGroup);
+        end
+        if ~isempty(inputRegions) && ~isempty(regionGroups)
+            uniqueGroups = unique(regionGroups);
+            if numel(uniqueGroups) >= iGroup
+                regionsInGroup = find(regionGroups == uniqueGroups(iGroup));
+                if ~isempty(regionsInGroup)
+                    group_title = strjoin(inputRegions(regionsInGroup), '+');
+                end
+            end
+        end
+        if ~isempty(group_title)
+            title(ax, group_title, 'FontWeight', 'bold', 'FontSize', 11, 'Interpreter', 'none');
+        end
+    end
+    ylabel(tiles, 'Striatum subregion', 'FontSize', 10);
+
     fprintf('Bar plot created with %d groups and %d subregions with data\n', nGroups, nSubregionsWithData);
 else
     fprintf('No subregions with data found - skipping plot creation\n');

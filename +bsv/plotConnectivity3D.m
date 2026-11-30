@@ -82,6 +82,11 @@ scatter3(max_voxel_x(keepMe), max_voxel_z(keepMe), max_voxel_y(keepMe), ...
 set(gcf, 'Color', 'w')
 hold off;
 
+% Seen from the front-left and slightly above, so that the injection sites and
+% the target region are both visible (rotate with the mouse for other views)
+view(-40, 25);
+axis off
+
 % make a movie 
 %save as .avi rotating vid
 % view([0, 0])

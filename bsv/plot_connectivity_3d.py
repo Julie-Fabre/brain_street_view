@@ -80,7 +80,7 @@ def plot_connectivity_3d(injection_summary, allen_atlas_path, region_to_plot,
 
     # Brain outline (very transparent grey, drawn first so it sits behind everything)
     if len(brain_faces) > 0:
-        brain_mesh = Poly3DCollection(brain_verts[brain_faces], alpha=0.04,
+        brain_mesh = Poly3DCollection(brain_verts[brain_faces], alpha=0.06,
                                       facecolor='lightgrey', edgecolor='none')
         ax.add_collection3d(brain_mesh)
 
@@ -121,6 +121,11 @@ def plot_connectivity_3d(injection_summary, allen_atlas_path, region_to_plot,
     # Dorsal at top
     ax.invert_zaxis()
 
+    # True proportions (the default box is a cube), filling the figure, seen from the front-left
+    if len(ref_verts) > 0:
+        ax.set_box_aspect(np.ptp(ref_verts, axis=0), zoom=1.2)
+    ax.view_init(elev=28, azim=-62)
+
     # Clean look: no grid, no axes
     ax.grid(False)
     ax.set_axis_off()
@@ -133,7 +138,7 @@ def plot_connectivity_3d(injection_summary, allen_atlas_path, region_to_plot,
 
     if animate:
         def _rotate(frame):
-            ax.view_init(elev=10, azim=frame)
+            ax.view_init(elev=28, azim=frame)
             return []
 
         anim = FuncAnimation(fig, _rotate, frames=np.arange(0, 360, 2),

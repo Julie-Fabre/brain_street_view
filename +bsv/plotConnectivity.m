@@ -552,6 +552,15 @@ figProjection = figure('Name', 'Fluorescence intensity', 'Color', 'w');
 
 % Get nGroups from experimentData for compatibility with return value logic
 nGroups = size(experimentData, 4);
+
+% Size the figure to its content (about 150 px per slice and 170 px per row),
+% so that labels and panels do not overlap; never larger than the screen.
+figSize = [220 + 150 * numberOfChunks, 110 + 170 * max(nGroups, 1)];
+screenSize = get(0, 'ScreenSize');
+if all(screenSize(3:4) > 200)
+    figSize = min(figSize, screenSize(3:4) - 120);
+end
+set(figProjection, 'Position', [60, 60, figSize]);
 % Number of plot rows = one per group present in the data (AP/ML/DV or region
 % grouping adds groups along dim 4), falling back to the region-group count.
 nRows = max(nRegionGroups, nGroups);
@@ -719,8 +728,8 @@ for iChunk = 1:numberOfChunks
             xlims = xlim;
             ylims = ylim;
             text(xlims(1) - 0.15*(xlims(2)-xlims(1)), mean(ylims), groupLabel, ...
-                'FontWeight', 'bold', 'FontSize', 12, 'HorizontalAlignment', 'right', ...
-                'VerticalAlignment', 'middle', 'Rotation', 90, 'Color', 'black');
+                'FontWeight', 'bold', 'FontSize', 12, 'HorizontalAlignment', 'center', ...
+                'VerticalAlignment', 'bottom', 'Rotation', 90, 'Color', 'black');
         elseif iChunk == 1 && nGroups > 1
             % Per-row sub-label: the exact injection coordinate of this group
             % (e.g. "AP 7560 µm"). A single shared "Injection location (CCF)"
@@ -737,12 +746,12 @@ for iChunk = 1:numberOfChunks
             xlims = xlim;
             ylims = ylim;
             text(xlims(1) - 0.15*(xlims(2)-xlims(1)), mean(ylims), groupLabel, ...
-                'FontWeight', 'bold', 'FontSize', 12, 'HorizontalAlignment', 'right', ...
-                'VerticalAlignment', 'middle', 'Rotation', 90, 'Color', 'black');
+                'FontWeight', 'bold', 'FontSize', 12, 'HorizontalAlignment', 'center', ...
+                'VerticalAlignment', 'bottom', 'Rotation', 90, 'Color', 'black');
             if iRegionGroup == ceil(nRows/2)
-                text(xlims(1) - 0.45*(xlims(2)-xlims(1)), mean(ylims), 'Injection location (CCF)', ...
+                text(xlims(1) - 0.75*(xlims(2)-xlims(1)), mean(ylims), 'Injection location (CCF)', ...
                     'FontWeight', 'bold', 'FontSize', 13, 'HorizontalAlignment', 'center', ...
-                    'VerticalAlignment', 'middle', 'Rotation', 90, 'Color', 'black');
+                    'VerticalAlignment', 'bottom', 'Rotation', 90, 'Color', 'black');
             end
         end
 
