@@ -11,12 +11,19 @@ tags:
   - visualization
 authors:
   - name: Julie M. J. Fabre
-    orcid: 0000-0002-1968-0473
+    orcid: 0000-0003-0550-0410
     corresponding: true
     affiliation: 1
+  - name: Maxime Beau
+    orcid: 0000-0002-8907-6612
+    affiliation: "1, 2"
 affiliations:
-  - name: TODO_AFFILIATION
+  - name: Princeton Neuroscience Institute, Princeton University, Princeton, NJ, United States
     index: 1
+    ror: 00hx57361
+  - name: Howard Hughes Medical Institute, United States
+    index: 2
+    ror: 006w34k90
 date: 22 March 2026
 bibliography: paper.bib
 ---
@@ -77,10 +84,14 @@ BSV has been used in published neuroscience research to visualize and analyze pr
 
 # AI usage disclosure
 
-Generative AI was used in the development of this software, its documentation and this manuscript, through Claude Code (Anthropic). TODO_AI_MODEL_VERSIONS_FOR_EARLIER_WORK was used to assist with porting the original MATLAB codebase to Python. Claude Fable 5.2 was used to implement the gene expression module (data loading, registration of tissue sections to the atlas, and plotting, in Python and MATLAB) and its tests, to draft and revise the documentation, and to help draft portions of this manuscript. The author defined the scientific aims and the design of the software, directed and reviewed this work, and validated its results, including the checks of section registration against marker genes reported in the documentation. TODO_CONFIRM: the author affirms that all AI-generated code, documentation and text were reviewed, edited and validated by her.
+Brain Street View was designed and written by J.M.J.F. as a MATLAB package, without AI tools. Generative AI was used later, through Claude Code (Anthropic), for two parts of the work. Claude Opus assisted with translating the MATLAB code into Python; J.M.J.F. guided the translation and debugged the resulting Python version. Claude Fable 5.2 assisted with the gene expression module (in Python and MATLAB) and its tests, and with drafting the documentation and parts of this manuscript. J.M.J.F. defined the scientific aims and the design of the software, guided all AI-assisted work, validated its results, and reviewed and revised all AI-generated code, documentation and text.
+
+# Author contributions
+
+J.M.J.F. conceived, designed and wrote the software, in MATLAB and Python, and wrote the manuscript. M.B. implemented the upstream analysis in the Python package (finding the regions that project to a target region through the Allen API, and the upstream projectome plot), and improved the README, documentation and example notebook.
 
 # Acknowledgements
 
-TODO_ACKNOWLEDGEMENTS
+We thank the Allen Institute for Brain Science for making the Mouse Brain Connectivity Atlas, the Mouse Brain in situ hybridization atlas and the Common Coordinate Framework openly available. J.M.J.F. was supported by a Wellcome Trust PhD Studentship, a MathWorks Grant, and by Schmidt Science Fellows, in partnership with the Rhodes Trust.
 
 # References

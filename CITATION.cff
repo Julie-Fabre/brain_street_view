@@ -6,7 +6,10 @@ abstract: "Load, visualize, and analyze Allen Mouse Brain Connectivity Atlas dat
 authors:
   - family-names: Fabre
     given-names: Julie M. J.
-    orcid: "https://orcid.org/0000-0002-1968-0473"
+    orcid: "https://orcid.org/0000-0003-0550-0410"
+  - family-names: Beau
+    given-names: Maxime
+    orcid: "https://orcid.org/0000-0002-8907-6612"
 version: 0.1.1
 date-released: "2026-03-22"
 license: GPL-3.0-or-later
