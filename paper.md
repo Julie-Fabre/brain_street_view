@@ -1,5 +1,5 @@
 ---
-title: 'Brain Street View: A MATLAB and Python package for visualizing and analyzing Allen Mouse Brain Connectivity Atlas data'
+title: 'Brain Street View: A MATLAB and Python package for visualizing and analyzing Allen Mouse Brain connectivity and gene expression data'
 tags:
   - Python
   - MATLAB
@@ -7,6 +7,7 @@ tags:
   - connectomics
   - Allen Brain Atlas
   - mouse brain
+  - gene expression
   - striatum
   - visualization
 authors:
@@ -24,49 +25,49 @@ affiliations:
   - name: Howard Hughes Medical Institute, United States
     index: 2
     ror: 006w34k90
-date: 22 March 2026
+date: 29 November 2026
 bibliography: paper.bib
 ---
 
 # Summary
 
-Brain Street View (BSV) is a MATLAB and Python package for loading, visualizing, and analyzing data from the Allen Mouse Brain Connectivity Atlas [@Oh2014]. The Allen Connectivity Atlas is a widely used resource containing hundreds of anterograde tracing experiments that map mesoscale axonal projections across the mouse brain. BSV provides a streamlined pipeline to query experiments via the Allen Institute API, download and cache projection density maps, and produce publication-ready 2D and 3D visualizations of connectivity patterns. The package includes tools for normalizing data across experiments, comparing source regions, and thresholding projection signals. It can also load gene expression from the Allen Mouse Brain Atlas in situ hybridization (ISH) data [@Lein2007] and show it on the same atlas, from the 3D expression grids down to the individual tissue sections, so that the connectivity of a region can be read alongside its molecular makeup.
+The Allen Mouse Brain Connectivity Atlas [@Oh2014] maps the axonal projections of the mouse brain. Each experiment is an injection of an anterograde viral tracer into one brain region, followed by imaging of the labelled axons throughout the brain. Brain Street View (BSV) is a MATLAB and Python package for working with these data. It finds the experiments with injections in a region of interest, downloads their projection density maps, and plots the projections to any target region in two or three dimensions. Experiments can be normalized, grouped by source region or by injection location, and thresholded. BSV also loads gene expression from the Allen Mouse Brain Atlas in situ hybridization (ISH) data [@Lein2007], either as 3D expression grids or as the original tissue sections, and shows it on the same atlas, so that the projections to a region can be compared with the genes expressed there.
 
 # Statement of need
 
-The Allen Mouse Brain Connectivity Atlas [@Oh2014] is one of the most comprehensive resources for understanding mesoscale wiring in the mouse brain. However, working with this data requires navigating complex API queries, handling large volumetric image data, aligning data to standardized coordinate frameworks [@Wang2020], and producing clear visualizations. While the Allen Institute provides a general-purpose Python SDK [@allensdk], and tools such as brainrender [@brainrender] offer powerful 3D visualization, there is a gap for a lightweight, focused tool that goes from data retrieval to figures of projection patterns to specific target regions.
+A common question in systems neuroscience is which part of a structure receives input from a given region: for example, where in the striatum visual cortex projects. The Allen Connectivity Atlas [@Oh2014] contains the data to answer it, but getting from the question to a figure takes several steps. One has to query the Allen API for the relevant experiments, download a volume for each, normalize them so that injections of different sizes can be compared, place them in the Common Coordinate Framework [@Wang2020], and restrict the plot to the target region. The Allen SDK [@allensdk] gives access to the data but leaves analysis and plotting to the user, and brainrender [@brainrender] renders brain regions and data in 3D but does not retrieve or quantify projections.
 
-BSV fills this gap by providing an end-to-end pipeline that:
+BSV does these steps together. It:
 
-- Queries the Allen API for connectivity experiments by injection region and transgenic mouse line.
-- Downloads and caches projection density maps, normalized by injection volume.
-- Generates 2D coronal and sagittal slice views masked to a region of interest, and 3D renderings of injection sites and target regions.
-- Offers multiple thresholding methods (absolute, percentile, z-score, relative) to isolate the strongest projection signals.
-- Loads Allen ISH gene expression [@Lein2007] for any gene, on the same grid and slices as the projection data, and displays the underlying tissue sections with atlas outlines.
+- finds connectivity experiments by injection region and transgenic mouse line;
+- downloads and caches their projection density maps, and normalizes them by injection volume;
+- plots projections on coronal or sagittal slices restricted to a target region, and renders injection sites and target regions in 3D;
+- thresholds projections by absolute value, percentile, z-score or relative value;
+- loads Allen ISH gene expression [@Lein2007] for any gene on the same grid and slices as the projections, and displays the tissue sections with atlas outlines.
 
-BSV is aimed at systems neuroscientists who study circuit-level connectivity in the mouse brain and need to quickly retrieve, visualize, and compare projection data from the Allen Atlas, in either of the two most common programming environments in the field.
+BSV is written for neuroscientists who study circuits in the mouse brain and want to look up and compare projections. It is available in MATLAB and Python, the two languages most used in the field.
 
 # State of the field
 
-Several tools exist for working with Allen Brain Atlas data. The Allen SDK [@allensdk] provides comprehensive Python bindings for all Allen Institute APIs but requires users to write their own visualization and analysis code. brainrender [@brainrender] offers sophisticated 3D neuroanatomical visualization but focuses on rendering rather than the data retrieval and quantitative analysis pipeline. The BrainGlobe Atlas API [@brainglobe] provides a unified interface for accessing multiple brain atlases and integrates with tools for cell detection and registration, but does not include connectivity-specific retrieval or analysis workflows. The Janelia MouseLight project [@mouselight] offers single-neuron reconstructions and a complementary view of connectivity at the individual-cell level, rather than the population-level projection density maps provided by the Allen Atlas. BSV is distinguished by its focus on the complete workflow from API query to publication-ready figure, its lightweight dependencies, and its availability in both MATLAB and Python. We built it as a separate package rather than contributing to these projects because none of them has a MATLAB counterpart, and because a region-to-region projection figure is a narrower task than any of them is designed around: here it takes three lines, with no rendering engine or atlas framework to install.
+To our knowledge, no other tool takes a source region and a target region and returns the projections between them. The Allen SDK [@allensdk] is the Python interface to the Allen Institute APIs: it provides the data, and leaves selecting experiments, normalizing, comparing and plotting them to the user. brainrender [@brainrender] renders neuroanatomical data in 3D, but does not retrieve or quantify projections. The BrainGlobe Atlas API [@brainglobe] gives a common interface to many brain atlases, and has no functions for connectivity experiments. The MouseLight project [@mouselight] provides reconstructions of single neurons, a different kind of data from the population projection densities of the Allen atlas. None of these has a MATLAB version.
+
 
 # Software design
 
-Three choices shape the package.
+Two design decisions are worth explaining.
 
-*Two levels of interface.* Most users call `bsv.load`, which returns an object that remembers the atlas, the normalization and the grouping of the experiments, and plot from it (`proj.plot('CP')`). The functions underneath remain public and take every argument explicitly, for users who need control or want to inspect intermediate results. This costs some duplication but keeps the common case to a few lines without hiding what is done.
+*Interface levels.* Most users call `bsv.load`, which returns an object that keeps track of the atlas, the normalization and the grouping of the experiments, and then plot from it (`proj.plot('CP')`). The functions underneath remain public and take every argument explicitly, for users who want more control or want to inspect intermediate results. This duplicates some code, but the common case stays short and nothing is hidden.
 
-*Small data, cached.* BSV works on the 100 µm projection grids that the Allen Institute precomputes, rather than on full-resolution image stacks. Each experiment is then a few megabytes instead of gigabytes, and every download is stored on disk so that later runs need no network. The price is resolution, which matters little for region-to-region projections; where it does matter, for gene expression, BSV fetches the full-resolution section images on demand.
+*Small cached data.* BSV works on the 100 µm projection grids that the Allen Institute precomputes, not on the full-resolution image stacks. Each experiment is then a few megabytes rather than gigabytes, and every download is stored on disk, so later runs need no network connection. The cost is resolution, which matters little for projections between regions. Where it does matter, for gene expression, BSV fetches the full-resolution section images on demand.
 
-*The same package twice.* The MATLAB and Python versions share function names, arguments and defaults, so that a figure can be reproduced in either. This doubles the maintenance, which we accept because laboratories in this field are split between the two languages.
 
 The projection workflow has three steps:
 
-1. **Experiment discovery**: `find_connectivity_experiments` queries the Allen API with filters for source region, transgenic line, and injection parameters, returning a list of experiment IDs.
-2. **Data retrieval**: `fetch_connectivity_data` downloads and caches the projection density volume of each experiment and normalizes it. Experiments can be grouped by injection-site location along any axis, or pooled by source region, so that projection topography can be compared across injection sites (\autoref{fig:ap_grouped}).
-3. **Visualization**: `plot_connectivity` generates 2D slice views with region masking (\autoref{fig:plot2d}), and `plot_connectivity_3d` 3D renderings (\autoref{fig:plot3d}). An interactive coronal viewer, `plot_upstream_projectome`, overlays the projections converging on a target region from several source regions, each in its own colour, with their injection sites (\autoref{fig:projectome}). A further function, `threshold_connectivity`, keeps the strongest signal by several criteria.
+1. **Finding experiments**: `find_connectivity_experiments` queries the Allen API by source region, transgenic line and injection parameters, and returns a list of experiment IDs.
+2. **Fetching data**: `fetch_connectivity_data` downloads the projection density volume of each experiment, caches it and normalizes it. Experiments can be pooled by source region, or grouped by the location of the injection site along any axis, so that the topography of a projection can be examined (\autoref{fig:ap_grouped}).
+3. **Plotting**: `plot_connectivity` draws slices restricted to the target region (\autoref{fig:plot2d}), and `plot_connectivity_3d` renders injection sites and regions in 3D (\autoref{fig:plot3d}). `plot_upstream_projectome` is an interactive coronal viewer that overlays the projections to a target region from several source regions, each in its own colour, together with their injection sites (\autoref{fig:projectome}). `threshold_connectivity` keeps only the strongest signal, by one of several criteria.
 
-Gene expression follows the same pattern (`bsv.load_expression`, then `expr.plot`), with two further decisions. The ISH data were registered to an earlier (2011) Allen reference atlas than the Common Coordinate Framework used for the projections, so BSV draws region outlines for expression from that atlas by default, and documents the 100--300 µm differences between the two. And because the Allen alignment of individual tissue sections is often 100--200 µm off, BSV can re-register each series, and then each section, to the atlas Nissl volume with elastix [@elastix] (\autoref{fig:ish}). This step uses only the appearance of the tissue, so it applies to any gene; it is an optional dependency, to keep the core installation light. On marker genes it brings outlines to a median of about 60 µm from the labelled cells, and the documentation states its limits.
+Gene expression follows the same pattern (`bsv.load_expression`, then `expr.plot`), with two differences. First, the ISH data were registered to an earlier (2011) Allen reference atlas, not to the Common Coordinate Framework used for the projections. BSV therefore draws region outlines for expression from the 2011 atlas by default, and the documentation describes the 100--300 µm differences between the two. Second, the Allen alignment of individual tissue sections is often 100--200 µm off. BSV can re-register each series of sections, and then each section, to the Nissl volume of the atlas with elastix [@elastix] (\autoref{fig:ish}). The registration uses only the appearance of the tissue, so it works for any gene. It is an optional dependency, which keeps the core installation small. On marker genes, it brings the outline of the expected region to a median of about 60 µm from the labelled cells. The documentation reports the errors that remain and the cases in which registration does not help.
 
 ![Interactive upstream projectome (`plot_upstream_projectome`), one coronal slice. Projections into the caudate putamen from antero-medial visual cortex (VISam) and primary somatosensory cortex, mouth region (SSp-m) are overlaid in distinct colours on the atlas boundaries. In the widget a slider scrolls through the brain.\label{fig:projectome}](images/docs/plot_upstream_projectome_CP.png){ width=75% }
 
@@ -80,7 +81,7 @@ Gene expression follows the same pattern (`bsv.load_expression`, then `expr.plot
 
 # Research impact statement
 
-BSV has been used in published neuroscience research to visualize and analyze projection data from the Allen Connectivity Atlas. It was used in Pan-Vazquez et al. [@PanVazquez2025] to characterize dopaminergic projections from the ventral tegmental area to the striatum, in Song and Peters [@Song2025] to examine prefrontal cortex projections to the striatum during cross-modal sensorimotor learning, and in Piantadosi et al. [@Piantadosi2025] to visualize amygdala connectivity patterns in the context of risk-based decision making, and in Fabre et al. [@Fabre2026] to map visual cortical projections to the striatum in a study of how the basal ganglia transform visual identity into behavioral relevance.
+BSV has been used in four studies so far. @PanVazquez2025 used it to characterize dopaminergic projections from the ventral tegmental area to the striatum. @Song2025 examined projections from prefrontal cortex to the striatum in a study of cross-modal sensorimotor learning. @Piantadosi2025 visualized the connectivity of the amygdala in a study of risk-based decision making. @Fabre2026 mapped projections from visual cortex to the striatum in a study of how the basal ganglia transform visual identity into behavioral relevance.
 
 # AI usage disclosure
 
