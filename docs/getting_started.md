@@ -124,7 +124,22 @@ For one row per source region, use ``separate=True`` instead of ``groups``.
 
 ## In MATLAB
 
-The same steps in MATLAB. Here the folders are remembered between sessions:
+Brain Street View needs MATLAB 2019a or later. To install it,
+[clone](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository)
+the [repository](https://github.com/Julie-Fabre/brain_street_view) and the
+packages below, then add all of their folders to
+[MATLAB's path](https://mathworks.com/help/matlab/ref/pathtool.html):
+
+- [allenCCF](https://github.com/cortex-lab/allenCCF), for the Allen atlas files
+  (the annotation volumes are on
+  [figshare](https://figshare.com/articles/dataset/Modified_Allen_CCF_2017_for_cortex-lab_allenCCF/25365829))
+- [npy-matlab](https://github.com/kwikteam/npy-matlab), to read `.npy` files
+- [brewermap](https://github.com/DrosteEffect/BrewerMap), for colormaps
+- [prettify-matlab](https://github.com/Julie-Fabre/prettify_matlab), for figure styling
+- [YAHT](https://github.com/Julie-Fabre/YAHT), for the brain surface in the 3D plot
+
+The steps are then the same as in Python. Here the folders are remembered
+between sessions:
 
 ```matlab
 bsv.setPaths('Atlas', '/path/to/allenCCF', 'Cache', '/path/to/cache');
