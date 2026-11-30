@@ -241,9 +241,9 @@ projection_view_bins = cell(3, 1);
 projection_view_lims = nan(3, 2, 2);
 
 if strcmp(plane, 'coronal')
-    figOutline1 = figure('Name', 'Chunk AP limits');
+    figOutline1 = figure('Name', 'Chunk AP limits', 'Visible', 'off');
 else
-    figOutline1 = figure('Name', 'Chunk ML limits');
+    figOutline1 = figure('Name', 'Chunk ML limits', 'Visible', 'off');
 end
 
 for iChunk = 1:numberOfChunks
@@ -331,10 +331,10 @@ atlasToGridFactor = 100 / atlas_slice_spacing;
 % iSlice = iSlice +1
 % imagesc(squeeze(experimentData(iSlice,:,:)))
 if strcmp(plane, 'coronal')
-    figOutline2 = figure('Name', 'Chunk ML x DV limits');
+    figOutline2 = figure('Name', 'Chunk ML x DV limits', 'Visible', 'off');
     projection_views = repmat([1, 3], numberOfChunks, 1); % ML x DV
 else
-    figOutline2 = figure('Name', 'Chunk AP x DV limits');
+    figOutline2 = figure('Name', 'Chunk AP x DV limits', 'Visible', 'off');
     projection_views = repmat([2, 3], numberOfChunks, 1); % AP x DV
 end
 
@@ -607,8 +607,9 @@ for iChunk = 1:numberOfChunks
             avgData = projectionMatrix{iChunk}(:, :);
         end
 
-        % setup plotting axis
-        figure(figProjection);
+        % setup plotting axis (make the figure current without raising its window,
+        % which is faster and does not reshuffle which figure is in front)
+        set(groot, 'CurrentFigure', figProjection);
         subplot(nRows, numberOfChunks, (iRegionGroup - 1)*numberOfChunks+iChunk)
         hold on;
         ax = gca;
@@ -844,19 +845,35 @@ for iChunk = 1:numberOfChunks
 
         shrink_factor_x = diff(xlims_region(iChunk, :)) ./ (diff(xlims_region(iChunk, :)) + xlims_here * 2);
         %shrink_factor_y = diff(ylims_region(iChunk, :)) ./ (diff(ylims_region(iChunk, :)) + ylims_here*2);
-        if iChunk == 1 && iRegionGroup == 1
-            axis_length_mm = 1;
-            % Scale bar needs to be in data coordinates (atlas voxel units)
-            % 1mm = 1000 μm, and each atlas voxel = 10 μm
-            % So 1mm = 100 atlas voxels
-            axis_length_atlas_units_x = (axis_length_mm * 1000) / atlas_slice_spacing;
-            
-            prettify_addScaleBars(axis_length_atlas_units_x, 0, ...
-                [num2str(axis_length_mm), 'mm'], '', 'topLeft', '', '')
+        if iChunk == numberOfChunks && iRegionGroup == nRows
+            % 1 mm scale bar just below the bottom-right panel, where it cannot
+            % cover the data. Axes are in atlas voxels (atlas_slice_spacing um each).
+            barLength = 1000 / atlas_slice_spacing;
+            xl = xlim; yl = ylim;
+            if strcmp(get(gca, 'YDir'), 'reverse')
+                yBar = yl(2) + 0.08 * diff(yl); yText = yl(2) + 0.14 * diff(yl); textAlign = 'top';
+            else
+                yBar = yl(1) - 0.08 * diff(yl); yText = yl(1) - 0.14 * diff(yl); textAlign = 'top';
+            end
+            xBar = mean(xl) + [-0.5, 0.5] * barLength;      % centred under the panel, clear of the colour bar
+            line(xBar, [yBar, yBar], 'Color', 'k', 'LineWidth', 2.5, 'Clipping', 'off');
+            text(mean(xl), yText, '1 mm', 'HorizontalAlignment', 'center', ...
+                'VerticalAlignment', textAlign, 'FontSize', 10, 'Clipping', 'off');
         end
     end
 
 end
+
+% The two outline figures are working figures (the region outline in each
+% chunk); they are drawn hidden and closed here, so that the projection figure
+% is the only one left and gcf / saveas act on it. To inspect them, comment out
+% the two delete lines and set their 'Visible' property to 'on'.
+if exist('figOutline1', 'var') && isgraphics(figOutline1), delete(figOutline1); end
+if exist('figOutline2', 'var') && isgraphics(figOutline2), delete(figOutline2); end
+if isgraphics(figProjection)
+    set(groot, 'CurrentFigure', figProjection);
+end
+
 % Return matrix - note that when grouping is used, the 4th dimension will reflect 
 % the averaged values across groups within each region group, not the original groups
 if nGroups == 1
