@@ -55,9 +55,9 @@ The sections below are the step-by-step functions that the short form calls.
 .. autofunction:: bsv.fetch_expression_images
 ```
 
-Alignment of ISH sections to the atlas (used by `Expression.plot_sections`; needs the
-optional dependency `itk-elastix`, see {doc}`gene_expression` for how well it works and
-its limitations):
+The functions that line up ISH sections with the atlas. `plot_sections` and
+`plot_interactive` call them for you; they need the optional `itk-elastix` package.
+{doc}`gene_expression` explains what they do and how accurate the result is.
 
 ```{eval-rst}
 .. autofunction:: bsv.expression_sections.align_series

@@ -28,7 +28,7 @@ Available in both **MATLAB** and **Python**. **[Documentation](https://brain-str
   <img src="./images/docs/expression_tissue_scroll.gif" width="100%" alt="Scrolling front to back through the Allen ISH tissue sections of three genes (Prox1, Rgs9, Slc17a6) side by side, warped into the atlas frame, with atlas boundaries drawn on the tissue and the dentate gyrus granule layer and caudate putamen outlined in colour">
 </p>
 
-*Or scroll through the stained tissue sections themselves, one panel per gene, with the atlas drawn on top (`view='ish'`).*
+*Or look at the stained tissue itself, one panel per gene, with the atlas drawn on top (`view='ish'`).*
 
 ### 🏁 Quick start
 
@@ -67,7 +67,7 @@ cd brain_street_view
 pip install -e .
 ```
 
-Optional: to refine the alignment of ISH sections to the atlas in `expr.plot_sections` (gene expression), also install elastix with `pip install itk-elastix` (or `pip install "brain-street-view[align]"`). Without it the Allen alignment is used. The refinement is approximate; see the [gene expression docs](docs/gene_expression.md) for its limitations.
+Optional, for gene expression: `pip install itk-elastix` lets Brain Street View line up the ISH tissue sections with the atlas more accurately than the Allen Institute's own alignment. Everything works without it, with less precise outlines. Either way the outlines are approximate; the [gene expression docs](https://brain-street-view.readthedocs.io/en/latest/gene_expression.html) say how accurate to expect them to be.
 
 The Allen CCF atlas files (~2.4 GB) are downloaded automatically the first time a plotting function is called. They are saved to the `allen_atlas_path` you specify. You can also download them manually from [figshare](https://figshare.com/articles/dataset/Modified_Allen_CCF_2017_for_cortex-lab_allenCCF/25365829) and place them in your `allen_atlas_path`.
 

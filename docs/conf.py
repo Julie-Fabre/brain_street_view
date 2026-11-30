@@ -15,6 +15,7 @@ myst_enable_extensions = [
     "colon_fence",
     "fieldlist",
 ]
+myst_heading_anchors = 3   # so that pages can link to their own headings, e.g. [text](#a-heading)
 
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
